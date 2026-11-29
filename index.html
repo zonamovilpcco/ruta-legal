@@ -205,6 +205,12 @@
   .mibici-foto { width: 52px; height: 52px; border-radius: 50%; background: var(--surface) center/cover no-repeat; border: 2px dashed var(--muted); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; font-weight: 800; color: var(--muted); cursor: pointer; flex: none; }
   .mibici-foto.tiene { border-style: solid; border-color: var(--accent, #1F6FEB); }
   .mibici-foto.tiene span { display: none; }
+  .bici-datos { margin-top: 10px; }
+  .bici-datos summary { cursor: pointer; font-weight: 700; color: var(--muted); font-size: 0.9rem; }
+  .bici-datos input[type="text"] { display: block; width: 100%; margin-top: 8px; font: inherit; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--line); background: transparent; color: inherit; }
+  .bici-datos .check { margin-top: 10px; }
+  .lamina-chip { margin: 10px 0 0; padding: 8px 12px; border-radius: 12px; font-size: 0.85rem; font-weight: 700; background: var(--warn-bg); color: var(--warn); }
+  .lamina-chip.ok { background: var(--ok-bg); color: var(--ok); }
   #bici-nombre { flex: 1; min-width: 0; border: 0; border-bottom: 2px solid var(--line, #cbd5e1); background: transparent; color: inherit; font: inherit; font-weight: 700; font-size: 1.05rem; padding: 8px 2px; }
   .marca { display: flex; align-items: center; gap: 12px; }
   .marca h1 { font-size: 1.7rem; letter-spacing: -0.02em; font-weight: 800; }
@@ -372,6 +378,14 @@
     background: var(--surface); border-radius: 18px; box-shadow: var(--shadow); padding: 8px 16px 12px;
   }
   .ajustes h2 { margin: 6px 0 2px; }
+  /* Cajón lateral: sale del borde derecho; la pestaña queda pegada al borde. */
+  .ajustes { box-sizing: border-box; right: 0; top: 0; bottom: 0; width: min(320px, 86%); overflow-y: auto; border-radius: 18px 0 0 18px; padding-top: max(14px, env(safe-area-inset-top, 0px)); padding-bottom: max(14px, env(safe-area-inset-bottom, 0px)); animation: cajon-entra .22s ease-out; }
+  @keyframes cajon-entra { from { transform: translateX(100%); } to { transform: none; } }
+  #btn-ajustes { position: fixed; right: 0; top: 46%; width: 24px; height: 76px; border-radius: 14px 0 0 14px; z-index: 530; opacity: 0.92; }
+  #btn-ajustes svg { width: 16px; height: 16px; transition: transform .2s; }
+  #btn-ajustes[aria-expanded="true"] { right: min(320px, 86%); }
+  #btn-ajustes[aria-expanded="true"] svg { transform: rotate(180deg); }
+  body.pip .fabs, body.pip .ov-bottom, body.pip #card-guia, body.pip .ajustes, body.pip .guia-fila2 { display: none !important; }
   .sw { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; cursor: pointer; }
   .sw input {
     appearance: none; -webkit-appearance: none; flex: none; position: relative; margin: 0; cursor: pointer;
@@ -522,6 +536,15 @@
       <input id="bici-foto" type="file" accept="image/*" hidden>
       <input id="bici-nombre" type="text" maxlength="30" placeholder="Ponle nombre a tu bici" aria-label="Nombre de tu bici" autocomplete="off">
     </div>
+    <details class="bici-datos">
+      <summary>Serie y lámina de tu bici</summary>
+      <input id="bici-serie" type="text" maxlength="40" placeholder="Número de serie" aria-label="Número de serie" autocomplete="off">
+      <input id="bici-lamina" type="text" maxlength="40" placeholder="Número de lámina" aria-label="Número de lámina" autocomplete="off">
+      <label class="check" for="bici-tiene-lamina"><input id="bici-tiene-lamina" type="checkbox"><span>Ya tengo la lámina puesta</span></label>
+      <p class="hint">Estos datos solo se guardan en tu celular.</p>
+      <p class="hint">Aún no encontré el trámite oficial para obtener la lámina. Pregunta al vendedor o fabricante de tu bici y a la Secretaría de Movilidad. La lámina lleva marca, modelo, serie, año, peso, potencia, velocidad máxima y categoría. Cuando haya un enlace oficial confirmado, lo pongo aquí.</p>
+    </details>
+    <p class="lamina-chip" id="lamina-chip" hidden></p>
     <div class="top-acciones">
       <button class="btn sec" id="btn-instalar" type="button" hidden>Instalar en mi celular</button>
       <div class="temas iconos" role="group" aria-label="Tema de color">
@@ -535,17 +558,17 @@
   <section aria-labelledby="t-veh">
     <h2 id="t-veh">¿Qué manejas?</h2>
     <div class="vehiculos">
-      <button class="veh on" type="button" aria-pressed="true">
+      <button class="veh on" type="button" data-veh="bici" aria-pressed="true">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16l4-7h5l4 7M9.5 9l2 7M14.5 9l-1-3h-2"/></svg>
         <span>Bici eléctrica</span>
       </button>
-      <button class="veh" type="button" disabled>
+      <button class="veh" type="button" data-veh="patineta" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2"/><circle cx="18" cy="19" r="2"/><path d="M8 19h8M18 17l-2-12h-3M13 5h-2"/></svg>
-        <span>Patineta</span><em>Pronto</em>
+        <span>Patineta</span>
       </button>
-      <button class="veh" type="button" disabled>
+      <button class="veh" type="button" data-veh="ciclomotor" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5.5" cy="16" r="3.5"/><circle cx="18.5" cy="16" r="3.5"/><path d="M5.5 16h5l3-6h4l1 6M10 10h3"/></svg>
-        <span>Ciclomotor</span><em>Pronto</em>
+        <span>Ciclomotor</span>
       </button>
     </div>
   </section>
@@ -621,6 +644,9 @@
         <span class="dot" id="dot-bici"></span>
       </button>
       <input id="q" type="search" placeholder="Buscar dirección en Bogotá" enterkeyhint="search" autocomplete="off" aria-label="Buscar dirección">
+      <button class="icon-btn" id="btn-pegar" type="button" aria-label="Pegar dirección" title="Pegar">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="5" width="12" height="16" rx="2"/><path d="M9 5V4h6v1M9 11h6M9 15h4"/></svg>
+      </button>
       <button class="icon-btn" id="btn-limpiar" type="button" aria-label="Borrar búsqueda" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
       </button>
@@ -657,14 +683,11 @@
     <button class="fab" id="btn-ciclo" type="button" aria-pressed="true" aria-label="Mostrar ciclorrutas">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3L2 8l10 5 10-5-10-5z"/><path d="M2 13l10 5 10-5"/></svg>
     </button>
-    <button class="fab" id="btn-capas" type="button" aria-expanded="false" aria-label="Capas del mapa">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>
-    </button>
     <button class="fab" id="btn-3d" type="button" aria-pressed="false" aria-label="Inclinar el mapa en 3D">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l9 5v10l-9 5-9-5V7l9-5z"/><path d="M3 7l9 5 9-5M12 12v10"/></svg>
     </button>
     <button class="fab" id="btn-ajustes" type="button" aria-label="Ajustes" aria-expanded="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="18" r="2.2"/></svg>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
     </button>
   </div>
 
@@ -707,17 +730,15 @@
       poner(v, false);
     })();
     </script>
-    <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas y 30 km/h</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <details class="grp"><summary>? Leyenda</summary>
-    <p class="leyenda">Línea gruesa: ciclorruta separada. Zona rellena: ciclorruta oficial del Catastro de Bogotá. Línea punteada: carril de bici en la calle. Verde puedes, ámbar con condición, rojo no puedes. Toca una línea para ver el detalle. Para elegir un destino, toca un punto del mapa o busca una dirección.</p>
-    </details>
-    <p class="leyenda"><span id="version">Versión 19 (giros claros, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
-  </div>
-
-  <div class="ajustes capas" id="capas" hidden>
     <p class="grupo" style="margin-top:6px">Capas del mapa</p>
     <button type="button" class="capa-op" data-capa="chk-capa-prohib" aria-pressed="false">Zonas prohibidas<small>Túneles, viaductos, TransMilenio</small></button>
     <button type="button" class="capa-op" data-capa="chk-capa-esc" aria-pressed="false">Colegios y hospitales<small>Zonas de 30 km/h</small></button>
+    <input id="chk-contra" type="checkbox" checked hidden>
+    <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
+    <details class="grp"><summary>? Leyenda</summary>
+    <p class="leyenda">Línea gruesa: ciclorruta separada. Zona rellena: ciclorruta oficial del Catastro de Bogotá. Línea punteada: carril de bici en la calle. Verde puedes, ámbar con condición, rojo no puedes. Toca una línea para ver el detalle. Para elegir un destino, toca un punto del mapa o busca una dirección.</p>
+    </details>
+    <p class="leyenda"><span id="version">Versión 20 (pestaña lateral, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -1212,7 +1233,13 @@ if (window.maplibregl) {
     var supera60 = p.kg > R.sinPapeles.pesoKg;
     var pide = supera40 || supera60;
 
-    if (p.acel) {
+    var veh = p.veh || "bici";
+    if (veh === "ciclomotor") {
+      res.cat = "Ciclomotor o bici-moto";
+      res.estado = "no";
+      res.texto = "No puedes usar ciclorrutas ni ciclovías. Circula por la calzada, por el carril derecho, con una sola persona a bordo. No entres a túneles, viaductos ni vías de 80 km/h o más.";
+      res.vCiclo = null;
+    } else if (p.acel && veh === "bici") {
       res.cat = "Con acelerador: no cuenta como bicicleta eléctrica";
       res.estado = "no";
       res.texto = "La norma solo trata como bicicleta eléctrica a la que asiste al pedalear. Con acelerador no puedes usar la ciclorruta. Circula por la calzada, en el carril derecho.";
@@ -1239,17 +1266,26 @@ if (window.maplibregl) {
       res.vCiclo = Math.min(R.ciclorrutaKmh, p.v);
     }
 
-    res.vCalzada = pide || p.w > R.potenciaMaxW ? null : Math.min(R.calzadaKmh, p.v);
+    res.vCalzada = veh === "ciclomotor" || pide || p.w > R.potenciaMaxW ? null : Math.min(R.calzadaKmh, p.v);
+    if (veh === "patineta") {
+      res.cat = res.cat.replace("Bicicleta eléctrica de pedaleo asistido", "Patineta eléctrica").replace("Bicicleta de pedaleo asistido, pero muy rápida", "Patineta eléctrica, pero muy rápida");
+    }
 
     // Papeles
-    if (pide) {
+    if (veh === "ciclomotor") {
+      res.papeles = pide
+        ? "Con más de " + R.sinPapeles.pesoKg + " kg o " + R.sinPapeles.kmh + " km/h necesitas licencia, matrícula y SOAT."
+        : "Por debajo de " + R.sinPapeles.pesoKg + " kg y " + R.sinPapeles.kmh + " km/h de diseño no necesitas licencia, matrícula ni SOAT, pero sí la lámina de identificación.";
+    } else if (pide) {
       res.papeles = "Con más de " + R.sinPapeles.pesoKg + " kg o " + R.sinPapeles.kmh + " km/h necesitas matrícula, SOAT y licencia de conducción.";
     } else if (p.w > R.potenciaMaxW) {
       res.papeles = "Como ciclomotor, probablemente te piden matrícula, SOAT y licencia. Verifícalo con tránsito.";
     } else if (p.acel) {
       res.papeles = "Por debajo de " + R.sinPapeles.pesoKg + " kg y " + R.sinPapeles.kmh + " km/h no necesitas matrícula, SOAT ni licencia, pero sí la identificación técnica.";
     } else {
-      res.papeles = "No necesitas matrícula, SOAT ni licencia. Sí necesitas ser mayor de 16 años.";
+      res.papeles = veh === "patineta"
+        ? "No necesitas matrícula, SOAT ni licencia. La edad mínima para patineta: por confirmar en la resolución."
+        : "No necesitas matrícula, SOAT ni licencia. Sí necesitas ser mayor de 16 años.";
     }
     n.push({ t: res.papeles });
 
@@ -1259,12 +1295,18 @@ if (window.maplibregl) {
     var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
     var f = new Date(R.laminaDesde + "T00:00:00");
     var dias = Math.round((f - hoy) / 86400000);
-    var lam = "Desde el 1 de enero de 2027 la bici debe llevar una lámina con marca, modelo, serie, año, peso, potencia, velocidad máxima y categoría. Si ya la tienes, copia esos datos de la factura o del manual.";
+    var lam = "Desde el 1 de enero de 2027 " + (veh === "bici" ? "la bici" : "el vehículo") + " debe llevar una lámina con marca, modelo, serie, año, peso, potencia, velocidad máxima y categoría. Si ya la tienes, copia esos datos de la factura o del manual.";
     if (dias > 0) lam += " Faltan " + dias + (dias === 1 ? " día." : " días.");
     else lam += " Ya es obligatoria.";
     n.push({ t: lam });
 
     n.push({ t: "Fuera del perímetro urbano no puedes entrar a túneles, viaductos ni tramos señalizados a más de 80 km/h." });
+    if (veh === "ciclomotor") {
+      n.push({ t: "Una sola persona a bordo. No puedes subirte a la ciclorruta, ni siquiera despacio." });
+      n.push({ w: true, t: "Límite de velocidad en calzada, edad mínima y fecha de multas para ciclomotores: por confirmar. Estas reglas salen de resúmenes de prensa de la Resolución 20263040030675 de 2026; confirma el texto oficial." });
+    } else if (veh === "patineta") {
+      n.push({ w: true, t: "Reglas de patineta tomadas de resúmenes de prensa de la Resolución 20263040030675 de 2026. Límites en calzada y edad mínima: por confirmar en el texto oficial." });
+    }
 
     // Avisos de datos
     if (p.w > 350 && p.w <= R.potenciaMaxW) {
@@ -1278,7 +1320,18 @@ if (window.maplibregl) {
 
   var LABEL = { ok: "Permitida en ciclorruta", cond: "Permitida con condición", no: "No permitida en ciclorruta" };
 
+  var veh = "bici";
+  var NOMBRE_VEH = { bici: "Tu bici", patineta: "Tu patineta", ciclomotor: "Tu ciclomotor" };
+  function pintarVeh() {
+    document.querySelectorAll(".veh[data-veh]").forEach(function (b) {
+      var on = b.dataset.veh === veh;
+      b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    var h = $("t-bici"); if (h) h.textContent = NOMBRE_VEH[veh];
+    var fa = $("l-acel"); if (fa && fa.closest) { var rw = fa.closest(".row"); if (rw) rw.hidden = veh !== "bici"; }
+  }
   function render() {
+    pintarVeh();
     var w = num($("w")), v = num($("v")), kg = num($("kg"));
     var limRow = $("lim-row");
     var verdict = $("verdict"), speeds = $("speeds"), notes = $("notes");
@@ -1292,9 +1345,9 @@ if (window.maplibregl) {
       pintarCiclorrutas();
       return;
     }
-    var acel = esAcelerador();
-    limRow.hidden = !(v > REGLAS.ciclorrutaKmh && v <= REGLAS.sinPapeles.kmh && !acel && w <= REGLAS.potenciaMaxW);
-    var p = { w: w, v: v, kg: kg, acel: acel, lim: $("lim").checked && !limRow.hidden };
+    var acel = veh === "bici" && esAcelerador();
+    limRow.hidden = !(v > REGLAS.ciclorrutaKmh && v <= REGLAS.sinPapeles.kmh && !acel && w <= REGLAS.potenciaMaxW && veh !== "ciclomotor");
+    var p = { w: w, v: v, kg: kg, acel: acel, veh: veh, lim: $("lim").checked && !limRow.hidden };
     var r = evaluar(p);
 
     verdict.innerHTML =
@@ -1314,16 +1367,16 @@ if (window.maplibregl) {
       tile("En ciclorruta y ciclovía", r.vCiclo,
         r.vCiclo == null ? "No entras" : (r.vCiclo < REGLAS.ciclorrutaKmh ? "Tu motor llega a " + r.vCiclo : "Tope de la norma")) +
       tile("En la calzada", r.vCalzada,
-        r.vCalzada == null ? "Rigen las reglas de motos" : (r.vCalzada < REGLAS.calzadaKmh ? "Tu motor llega a " + r.vCalzada : "Tope de la norma, carril derecho"));
+        r.vCalzada == null ? (veh === "ciclomotor" ? "Por confirmar en la norma" : "Rigen las reglas de motos") : (r.vCalzada < REGLAS.calzadaKmh ? "Tu motor llega a " + r.vCalzada : "Tope de la norma, carril derecho"));
 
     notes.innerHTML = r.notas.map(function (x) {
       return '<li' + (x.w ? ' class="warn"' : '') + '>' + x.t + '</li>';
     }).join("");
 
-    estadoActual = { estado: r.estado, vCiclo: r.vCiclo };
+    estadoActual = { estado: r.estado, vCiclo: r.vCiclo, sinLimCalle: veh === "ciclomotor" };
     pintarCiclorrutas();
 
-    try { localStorage.setItem(KEY, JSON.stringify({ w: $("w").value, v: $("v").value, kg: $("kg").value, acel: acel ? "si" : "no", lim: $("lim").checked })); } catch (e) {}
+    try { localStorage.setItem(KEY, JSON.stringify({ veh: veh, w: $("w").value, v: $("v").value, kg: $("kg").value, acel: acel ? "si" : "no", lim: $("lim").checked })); } catch (e) {}
   }
 
   // ===== MAPA =====
@@ -1418,6 +1471,11 @@ if (window.maplibregl) {
     if (dest) pin(dest, "#d93025", "Llegada");
   }
 
+  function cajon(abrir) {
+    $("ajustes").hidden = !abrir;
+    $("btn-ajustes").setAttribute("aria-expanded", abrir ? "true" : "false");
+  }
+
   function actualizarNorte() {
     if (!mapa || !mapa.getBearing) return;
     var b = mapa.getBearing(), g = estadoMapa === "guia";
@@ -1475,6 +1533,7 @@ if (window.maplibregl) {
     $("q").addEventListener("focus", function () { if (!$("q").value) mostrarHistorial(); });
     $("btn-limpiar").addEventListener("click", function () { $("q").value = ""; $("btn-limpiar").hidden = true; $("resultados").hidden = true; $("q").focus(); mostrarHistorial(); });
     $("btn-ubicacion").addEventListener("click", ubicar);
+    $("btn-pegar").addEventListener("click", pegarDireccion);
     $("btn-guardar").addEventListener("click", alGuardar);
     $("q").addEventListener("focus", function () { if (!$("q").value.trim()) mostrarSitios(); });
     $("btn-zmas").addEventListener("click", function () { mapa.zoomIn(); });
@@ -1485,12 +1544,17 @@ if (window.maplibregl) {
       if (cicloVisible) { capaCiclo.addTo(mapa); alMover(); toast("Ciclorrutas visibles", 2000); }
       else { mapa.removeLayer(capaCiclo); toast("Ciclorrutas ocultas", 2000); }
     });
-    $("btn-ajustes").addEventListener("click", function () {
-      var ab = $("ajustes").hidden;
-      if (ab) { $("capas").hidden = true; $("btn-capas").setAttribute("aria-expanded", "false"); }
-      $("ajustes").hidden = !ab;
-      this.setAttribute("aria-expanded", ab ? "true" : "false");
-    });
+    $("btn-ajustes").addEventListener("click", function () { cajon($("ajustes").hidden); });
+    // Deslizar desde el borde derecho abre el cajón; deslizar hacia la derecha lo cierra.
+    var tx = null, ty = null;
+    document.addEventListener("touchstart", function (ev) { var t = ev.touches[0]; tx = t.clientX; ty = t.clientY; }, { passive: true });
+    document.addEventListener("touchend", function (ev) {
+      if (tx === null || estadoMapa === "guia" || $("vista-mapa").hidden) return;
+      var t = ev.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty, x0 = tx; tx = null;
+      if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx) * 0.7) return;
+      if (dx < 0 && x0 > window.innerWidth - 36 && $("ajustes").hidden) cajon(true);
+      else if (dx > 0 && !$("ajustes").hidden && x0 > window.innerWidth * 0.3) cajon(false);
+    }, { passive: true });
     $("btn-ir").addEventListener("click", comoLlegar);
     $("btn-salir-aqui").addEventListener("click", function () {
       if (!lugar) return;
@@ -1521,12 +1585,9 @@ if (window.maplibregl) {
     });
     $("btn-terminar").addEventListener("click", function () { detenerGuia(); borrarRuta(); });
     try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", pintarCiclorrutas); } catch (e) {}
-    try {
-      if (navigator.permissions && navigator.permissions.query) {
-        navigator.permissions.query({ name: "geolocation" }).then(function (p) { if (p.state === "granted") ubicar(); }).catch(function () {});
-      }
-    } catch (e) {}
+    mapa.on("dragstart", function () { usuarioMovio = true; });
     setEstado("idle");
+    ubicarAlAbrir();
     setTimeout(cargarVista, 300);
   }
 
@@ -1537,7 +1598,6 @@ if (window.maplibregl) {
     ultToque = t;
     $("ajustes").hidden = true;
     $("btn-ajustes").setAttribute("aria-expanded", "false");
-    $("capas").hidden = true; $("btn-capas").setAttribute("aria-expanded", "false");
     $("resultados").hidden = true;
     if (estadoMapa === "guia") return;
     seleccionarLugar([e.latlng.lat, e.latlng.lng]);
@@ -1920,6 +1980,23 @@ if (window.maplibregl) {
     ul.hidden = false;
   }
 
+  // ----- Pegar desde el portapapeles -----
+  function pegarDireccion() {
+    function usar(t) {
+      t = limpiarDireccion(String(t || "").trim());
+      if (!t) { toast("No hay nada para pegar. Copia una dirección primero.", 3500); return; }
+      $("q").value = t; $("btn-limpiar").hidden = false;
+      $("form-buscar").dispatchEvent(new Event("submit", { cancelable: true }));
+    }
+    function falla() { toast("No pude leer el portapapeles. Mantén pulsado el cuadro de búsqueda y elige Pegar.", 5000); $("q").focus(); }
+    var C = window.Capacitor, pl = C && C.Plugins && C.Plugins.Clipboard;
+    try {
+      if (pl && pl.read) pl.read().then(function (r) { usar(r && r.value); }).catch(falla);
+      else if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(usar).catch(falla);
+      else falla();
+    } catch (e) { falla(); }
+  }
+
   // ----- Ubicación -----
   function obtenerUbicacion(ok) {
     if (!navigator.geolocation) { toast("Este navegador no entrega la ubicación."); return; }
@@ -1954,7 +2031,17 @@ if (window.maplibregl) {
   }
 
   function ubicar() {
-    obtenerUbicacion(function (pos) { mapa.setView(mostrarYo(pos), 16); });
+    usuarioMovio = false;
+    obtenerUbicacion(function (pos) { mapa.setView(mostrarYo(pos), 17.5); });
+  }
+  var usuarioMovio = false;
+  // Al abrir el mapa te ubica de una vez; si ya moviste el mapa o elegiste algo, no te lo quita.
+  function ubicarAlAbrir() {
+    if (!navigator.geolocation) return;
+    navigator.geolocation.getCurrentPosition(function (pos) {
+      var ll = mostrarYo(pos);
+      if (!usuarioMovio && estadoMapa === "idle" && !lugar && !origen) mapa.setView(ll, 17.5);
+    }, function () {}, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   }
 
   // ----- Ciclorrutas -----
@@ -2387,17 +2474,38 @@ if (window.maplibregl) {
 
   // ===== Zonas y avisos para aprender las reglas =====
   // Los datos salen de OpenStreetMap; pueden estar incompletos, por eso los avisos dicen "parece".
-  var zonas = { prohibidas: [], lentas: [], puntos: [], superficies: [] };
+  var zonas = { prohibidas: [], lentas: [], puntos: [], superficies: [], unaVia: [] };
   var AJUSTES_KEY = "ruta-legal-ajustes";
-  var IDS_AJUSTES = ["chk-seg", "chk-prohib", "chk-z30", "chk-capa-prohib", "chk-capa-esc"];
+  var IDS_AJUSTES = ["chk-seg", "chk-prohib", "chk-z30", "chk-contra", "chk-capa-prohib", "chk-capa-esc"];
   var capaProhib = null, capaEsc = null, edu = { clave: "", texto: "", hasta: 0, tVoz: 0 }, prohibHits = { clave: "", n: 0 };
 
   function leerAjustes() { try { return JSON.parse(localStorage.getItem(AJUSTES_KEY) || "{}") || {}; } catch (e) { return {}; } }
+  function pintarLamina() {
+    var c = $("lamina-chip"), tl = $("bici-tiene-lamina"); if (!c) return;
+    var hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+    var dias = Math.round((new Date(REGLAS.laminaDesde + "T00:00:00") - hoy) / 86400000);
+    c.hidden = false;
+    if (tl && tl.checked) { c.className = "lamina-chip ok"; c.textContent = "Lámina lista"; return; }
+    c.className = "lamina-chip";
+    c.textContent = dias > 0
+      ? "Faltan " + dias + (dias === 1 ? " día" : " días") + " para que la lámina sea obligatoria (1 de enero de 2027)."
+      : "La lámina ya es obligatoria desde el 1 de enero de 2027.";
+  }
   function iniciarBici() {
     var av = $("bici-avatar"), nm = $("bici-nombre");
     function pintar(url) { if (url) { av.style.backgroundImage = "url(" + url + ")"; av.classList.add("tiene"); } }
     try { nm.value = localStorage.getItem("ruta-legal-bici-nombre") || ""; pintar(localStorage.getItem("ruta-legal-bici-foto")); } catch (e) {}
     nm.addEventListener("input", function () { try { localStorage.setItem("ruta-legal-bici-nombre", nm.value.trim()); } catch (e) {} });
+    var campos = [["bici-serie", "ruta-legal-bici-serie"], ["bici-lamina", "ruta-legal-bici-lamina"]];
+    campos.forEach(function (c) {
+      var el = $(c[0]);
+      try { el.value = localStorage.getItem(c[1]) || ""; } catch (e) {}
+      el.addEventListener("input", function () { try { localStorage.setItem(c[1], el.value.trim()); } catch (e) {} });
+    });
+    var tl = $("bici-tiene-lamina");
+    try { tl.checked = localStorage.getItem("ruta-legal-bici-tienelamina") === "1"; } catch (e) {}
+    tl.addEventListener("change", function () { try { localStorage.setItem("ruta-legal-bici-tienelamina", tl.checked ? "1" : "0"); } catch (e) {} pintarLamina(); });
+    pintarLamina();
     $("bici-foto").addEventListener("change", function () {
       var f = this.files && this.files[0]; if (!f) return;
       var img = new Image(), url = URL.createObjectURL(f);
@@ -2424,7 +2532,7 @@ if (window.maplibregl) {
         if (id === "chk-capa-prohib" || id === "chk-capa-esc") { pintarZonas(); vistaZonas = null; alMoverZonas(); }
       });
     });
-    var av = $("chk-avisos"), tres = ["chk-seg", "chk-prohib", "chk-z30"];
+    var av = $("chk-avisos"), tres = ["chk-seg", "chk-prohib", "chk-z30", "chk-contra"];
     av.checked = tres.some(function (id) { return $(id).checked; });
     av.addEventListener("change", function () {
       var h = leerAjustes();
@@ -2436,11 +2544,6 @@ if (window.maplibregl) {
       b.addEventListener("click", function () { var c = $(b.dataset.capa); c.checked = !c.checked; c.dispatchEvent(new Event("change")); pintarCapas(); });
     });
     pintarCapas();
-    $("btn-capas").addEventListener("click", function () {
-      var abierto = $("capas").hidden;
-      $("capas").hidden = !abierto; this.setAttribute("aria-expanded", abierto ? "true" : "false");
-      if (abierto) { $("ajustes").hidden = true; $("btn-ajustes").setAttribute("aria-expanded", "false"); }
-    });
     var ed = $("chk-edif");
     if (ed) ed.addEventListener("change", function () { if (mapa && mapa.edificios3d) mapa.edificios3d(ed.checked); });
     if (ed && !ed.checked && mapa && mapa.edificios3d) mapa.edificios3d(false);
@@ -2458,12 +2561,13 @@ if (window.maplibregl) {
       'way["highway"~"^(busway|bus_guideway)$"](' + bb + ");" +
       'way["highway"]["maxspeed"~"^(10|15|20|25|30)$"](' + bb + ");" +
       'way["highway"~"^(residential|tertiary|secondary|primary|unclassified|living_street|service|cycleway|track)$"]["surface"~"^(unpaved|gravel|dirt|ground|sand|mud|compacted|fine_gravel|cobblestone|sett|paving_stones)$"](' + bb + ");" +
+      'way["highway"~"^(residential|tertiary|secondary|primary|unclassified|living_street|trunk|primary_link|secondary_link|tertiary_link|trunk_link)$"]["oneway"~"^(yes|-1|true|1)$"]["junction"!="roundabout"](' + bb + ");" +
       'node["amenity"~"^(school|kindergarten|college|hospital|clinic)$"](' + bb + ");" +
       'way["amenity"~"^(school|kindergarten|college|hospital|clinic)$"](' + bb + ");" +
       ");out geom tags;";
     return pedir(q, 0).then(function (j) {
-      var z = { prohibidas: [], lentas: [], puntos: [], superficies: [] };
-      ((j && j.elements) || []).slice(0, 4000).forEach(function (el) {
+      var z = { prohibidas: [], lentas: [], puntos: [], superficies: [], unaVia: [] };
+      ((j && j.elements) || []).slice(0, 9000).forEach(function (el) {
         var t = el.tags || {}, pts = null;
         if (el.type === "way" && el.geometry && el.geometry.length > 1) pts = el.geometry.map(function (g) { return [g.lat, g.lon]; });
         if (t.amenity) {
@@ -2474,6 +2578,13 @@ if (window.maplibregl) {
         if (!pts) return;
         var caja = { minLa: 90, maxLa: -90, minLo: 180, maxLo: -180, pts: pts };
         pts.forEach(function (q2) { caja.minLa = Math.min(caja.minLa, q2[0]); caja.maxLa = Math.max(caja.maxLa, q2[0]); caja.minLo = Math.min(caja.minLo, q2[1]); caja.maxLo = Math.max(caja.maxLo, q2[1]); });
+        if (t.oneway && /^(yes|-1|true|1)$/.test(t.oneway) && t.junction !== "roundabout" && t["oneway:bicycle"] !== "no" &&
+            !/opposite/.test([t.cycleway, t["cycleway:left"], t["cycleway:right"], t["cycleway:both"]].join(" ")) &&
+            /^(residential|tertiary|secondary|primary|unclassified|living_street|trunk|primary_link|secondary_link|tertiary_link|trunk_link)$/.test(t.highway || "")) {
+          var cv = { minLa: caja.minLa, maxLa: caja.maxLa, minLo: caja.minLo, maxLo: caja.maxLo };
+          cv.pts = (t.oneway === "-1") ? pts.slice().reverse() : pts;
+          z.unaVia.push(cv);
+        }
         var ms = parseInt(t.maxspeed, 10);
         if (t.highway === "busway" || t.highway === "bus_guideway") {
           caja.clave = "tm"; caja.r = 6; caja.n = 5;
@@ -2584,6 +2695,49 @@ if (window.maplibregl) {
     prohibHits.clave = w.clave;
     if (prohibHits.n >= w.n) avisarEdu(w.clave, w.texto, w.voz, 12000);
   }
+
+  // Contravía: solo avisa si vas por una calle de un solo sentido, fuera de ciclorruta, rápido, con buena señal
+  // y varias lecturas seguidas en sentido contrario. Si hay duda (calzadas paralelas), no dice nada.
+  var contra = { trail: [], n: 0, aviso: false };
+  function viaUnSentido(ll) {
+    var m = 0.0002, cerca = [];
+    for (var i = 0; i < zonas.unaVia.length; i++) {
+      var w = zonas.unaVia[i];
+      if (ll[0] < w.minLa - m || ll[0] > w.maxLa + m || ll[1] < w.minLo - m || ll[1] > w.maxLo + m) continue;
+      var mejor = 1e9, rb = 0;
+      for (var j = 0; j < w.pts.length - 1; j++) { var d = distSeg(ll, w.pts[j], w.pts[j + 1]); if (d < mejor) { mejor = d; rb = rumboSeg(w.pts[j], w.pts[j + 1]); } }
+      if (mejor <= 12) cerca.push({ d: mejor, rb: rb });
+    }
+    if (!cerca.length) return null;
+    cerca.sort(function (a, b) { return a.d - b.d; });
+    if (cerca[0].d > 6) return null;
+    for (var k = 1; k < cerca.length; k++) {
+      var df = Math.abs(((cerca[k].rb - cerca[0].rb + 540) % 360) - 180);
+      if (df > 120) return null; // calzada paralela en sentido contrario: ambiguo
+    }
+    return cerca[0];
+  }
+  function revisarContravia(ll, kmh, acc, via) {
+    if (!$("chk-contra").checked || via || kmh < 6 || (acc && acc > 15)) { contra.n = 0; if (kmh < 3) contra.trail = []; return; }
+    var ahora = Date.now();
+    contra.trail.push({ ll: ll, t: ahora });
+    while (contra.trail.length && ahora - contra.trail[0].t > 8000) contra.trail.shift();
+    var ref = null;
+    for (var i = 0; i < contra.trail.length; i++) if (metros(contra.trail[i].ll, ll) >= 10) { ref = contra.trail[i]; break; }
+    if (!ref) return;
+    var v = viaUnSentido(ll);
+    if (!v) { contra.n = 0; contra.aviso = false; return; }
+    var mio = rumboSeg(ref.ll, ll), df = Math.abs(((mio - v.rb + 540) % 360) - 180);
+    var opuesto = df > 135;
+    contra.n = opuesto ? contra.n + 1 : 0;
+    if (contra.n >= 6 && !contra.aviso) {
+      contra.aviso = true;
+      avisarEdu("contra", "Parece que vas en contravía: esta calle es de un solo sentido.", "Parece que va en contravía. Esta calle es de un solo sentido.", 10000);
+    }
+  }
+
+  // Ventana flotante (solo en el APK de prueba con ventana flotante).
+  function pipNativo(si) { try { if (window.RutaNativa && window.RutaNativa.pip) window.RutaNativa.pip(!!si); } catch (e) {} }
 
   function avisoDominical() {
     var d = new Date(), h = d.getHours();
@@ -2698,6 +2852,7 @@ if (window.maplibregl) {
     var dom = revisarCiclovia(ll, acc);
     var via = dom || enCiclo(ll, Math.max(12, Math.min(25, acc || 15)));
     var lim = via ? REGLAS.ciclorrutaKmh : REGLAS.calzadaKmh;
+    var sinLim = !!(e && e.sinLimCalle && !via);
     var donde = dom ? "Ciclovía" : (via ? "Ciclorruta" : "Calle");
     if (!via) {
       var zl = zonaLenta(ll);
@@ -2705,6 +2860,7 @@ if (window.maplibregl) {
       if (zl && zl.kmh <= 30) avisarEdu("z" + zl.donde, "Entras en " + zl.donde.toLowerCase() + ": máximo " + zl.kmh + " km/h.", "Zona de velocidad reducida. Máximo " + zl.kmh + ".", 6000);
     }
     revisarProhibida(ll, kmh, acc, via);
+    revisarContravia(ll, kmh, acc, via);
     revisarVia(via, dom, kmh);
     revisarSuperficie(ll, kmh, acc);
     var tipo = "", texto = "", voz = "";
@@ -2712,7 +2868,7 @@ if (window.maplibregl) {
       tipo = "ciclo-no";
       texto = "Estás en una ciclorruta y tu bici no puede usarla. Pasa a la calle.";
       voz = nivelVoz === "completa" ? "Estás en una ciclorruta que tu bici no puede usar. Pasa a la calle." : "Ciclorruta no permitida. Pasa a la calle.";
-    } else if (kmh > lim + 1) {
+    } else if (!sinLim && kmh > lim + 1) {
       tipo = via ? "ciclo-vel" : "calle-vel";
       var multa = Math.round((REGLAS.smldvPesos || 58363) * (REGLAS.multaVelocidadSmldv || 6) / 1000) * 1000;
       var multaTxt = "$" + multa.toLocaleString("es-CO");
@@ -2723,7 +2879,7 @@ if (window.maplibregl) {
       } else voz = "Baja a " + lim + ".";
     }
     $("hud-kmh-n").textContent = Math.round(kmh);
-    $("hud-lim-n").textContent = lim;
+    $("hud-lim-n").textContent = sinLim ? "\u2014" : lim;
     $("hud-donde").textContent = donde;
     $("speedo").classList.toggle("over", tipo !== "");
     $("hud-estado").textContent = tipo === "" ? "Dentro del límite" : (tipo === "ciclo-no" ? "No puedes usar esta vía" : "Reduce la velocidad");
@@ -2837,9 +2993,9 @@ if (window.maplibregl) {
     }).then(function () { navCargando = false; });
   }
 
-  var zoomObj = 17, zoomVotos = 0;
+  var zoomObj = 18, zoomVotos = 0;
   function seguir(ll, kmh) {
-    var obj = kmh < 12 ? 18 : (kmh < 26 ? 17 : 16);
+    var obj = kmh < 12 ? 19 : (kmh < 26 ? 18 : 17);
     if (obj !== zoomObj) { if (++zoomVotos >= 3) { zoomObj = obj; zoomVotos = 0; } } else zoomVotos = 0;
     mapa.camara(ll, zoomObj, $("chk-rumbo").checked ? rumboYo : 0, $("chk-3d").checked ? 55 : 0);
   }
@@ -2907,8 +3063,10 @@ if (window.maplibregl) {
       audioCtx.resume();
     } catch (e) {}
     if (navSoltado) { $("chk-sigue").checked = true; navSoltado = false; }
-    navCentro = null; navEspera = 0; llego = false; fueraRuta = 0; ultRecalc = 0; zoomObj = 17; zoomVotos = 0;
+    navCentro = null; navEspera = 0; llego = false; fueraRuta = 0; ultRecalc = 0; zoomObj = 18; zoomVotos = 0;
     ultAlerta = { tipo: "", tBip: 0, tVoz: 0 };
+    contra.trail = []; contra.n = 0; contra.aviso = false;
+    pipNativo(true);
     setEstado("guia");
     dibujarMarcadores();
     $("turn").hidden = true; $("turn-ins").textContent = "";
@@ -2928,6 +3086,7 @@ if (window.maplibregl) {
   }
 
   function detenerGuia() {
+    pipNativo(false);
     try {
       if (navId === "bg") { if (bgId !== null && plugBG()) plugBG().removeWatcher({ id: bgId }); bgId = null; }
       else if (navId !== null) navigator.geolocation.clearWatch(navId);
@@ -3004,6 +3163,7 @@ if (window.maplibregl) {
     try {
       var s = JSON.parse(localStorage.getItem(KEY) || "null");
       if (s) {
+        if (s.veh === "patineta" || s.veh === "ciclomotor") veh = s.veh;
         $("w").value = s.w; $("v").value = s.v; $("kg").value = s.kg;
         var radio = document.querySelector('input[name="acel"][value="' + (s.acel === "si" ? "si" : "no") + '"]');
         if (radio) radio.checked = true;
@@ -3013,6 +3173,9 @@ if (window.maplibregl) {
 
     ["w", "v", "kg"].forEach(function (id) { $(id).addEventListener("input", render); });
     $("lim").addEventListener("change", render);
+    document.querySelectorAll(".veh[data-veh]").forEach(function (b) {
+      b.addEventListener("click", function () { veh = b.dataset.veh; render(); });
+    });
     document.querySelectorAll('input[name="acel"]').forEach(function (r) { r.addEventListener("change", render); });
     iniciarBici(); iniciarCiclovia(); iniciarVoz();
     $("btn-ir-mapa").addEventListener("click", function () {
