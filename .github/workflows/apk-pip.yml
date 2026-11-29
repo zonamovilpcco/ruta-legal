@@ -92,7 +92,20 @@ jobs:
               @Override
               public void onPictureInPictureModeChanged(boolean isIn, Configuration c) {
                   super.onPictureInPictureModeChanged(isIn, c);
-                  getBridge().getWebView().evaluateJavascript("document.body.classList.toggle('pip'," + isIn + ")", null);
+                  final boolean in = isIn;
+                  final android.webkit.WebView wv = getBridge().getWebView();
+                  Runnable aviso = new Runnable() {
+                      public void run() {
+                          float d = getResources().getDisplayMetrics().density;
+                          int w = Math.round(getWindow().getDecorView().getWidth() / d);
+                          int h = Math.round(getWindow().getDecorView().getHeight() / d);
+                          wv.requestLayout();
+                          wv.evaluateJavascript("window.__pip&&window.__pip(" + in + "," + w + "," + h + ")", null);
+                      }
+                  };
+                  wv.post(aviso);
+                  wv.postDelayed(aviso, 250);
+                  wv.postDelayed(aviso, 700);
               }
           }
           JAVA
