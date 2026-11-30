@@ -52,6 +52,64 @@ jobs:
           sed -i "s/versionCode 1/versionCode ${{ github.run_number }}/; s/versionName \"1.0\"/versionName \"1.0.${{ github.run_number }}\"/" "$G"
           grep -n "versionCode\|versionName" "$G"
 
+      - name: Ventana flotante (PiP)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<activity#<activity android:supportsPictureInPicture="true" android:resizeableActivity="true"#' "$M"
+          D=android/app/src/main/java/co/zonamovil/rutalegal
+          mkdir -p "$D"
+          cat > "$D/MainActivity.java" <<'JAVA'
+          package co.zonamovil.rutalegal;
+
+          import android.app.PictureInPictureParams;
+          import android.content.res.Configuration;
+          import android.os.Build;
+          import android.util.Rational;
+          import android.webkit.JavascriptInterface;
+          import android.os.Bundle;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+              private boolean pipOk = false;
+
+              @Override
+              public void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  getBridge().getWebView().addJavascriptInterface(new Object() {
+                      @JavascriptInterface
+                      public void pip(boolean on) { pipOk = on; }
+                  }, "RutaNativa");
+              }
+
+              @Override
+              public void onUserLeaveHint() {
+                  super.onUserLeaveHint();
+                  if (pipOk && Build.VERSION.SDK_INT >= 26) {
+                      enterPictureInPictureMode(new PictureInPictureParams.Builder().setAspectRatio(new Rational(9, 16)).build());
+                  }
+              }
+
+              @Override
+              public void onPictureInPictureModeChanged(boolean isIn, Configuration c) {
+                  super.onPictureInPictureModeChanged(isIn, c);
+                  final boolean in = isIn;
+                  final android.webkit.WebView wv = getBridge().getWebView();
+                  Runnable aviso = new Runnable() {
+                      public void run() {
+                          float d = getResources().getDisplayMetrics().density;
+                          int w = Math.round(getWindow().getDecorView().getWidth() / d);
+                          int h = Math.round(getWindow().getDecorView().getHeight() / d);
+                          wv.requestLayout();
+                          wv.evaluateJavascript("window.__pip&&window.__pip(" + in + "," + w + "," + h + ")", null);
+                      }
+                  };
+                  wv.post(aviso);
+                  wv.postDelayed(aviso, 250);
+                  wv.postDelayed(aviso, 700);
+              }
+          }
+          JAVA
+
       - name: Sincronizar
         run: npx cap sync android
 
