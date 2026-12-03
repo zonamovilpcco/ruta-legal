@@ -778,7 +778,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 24 (abre en el mapa)</span></p>
+    <p class="leyenda"><span id="version">Versión 25 (GPS y llegada)</span></p>
   </div>
 
   <div class="ov ov-bottom">
@@ -1073,7 +1073,7 @@
   var lugar = null, origen = null, ultToque = 0, ultReverso = 0, tToast = null, idRuta = 0;
   var rutaPts = [], rutaMan = [], rutaAcum = [], rutaInfo = null, rutaDest = null, sigIdx = 0, avisadoMan = -1, largoMan = -1, ahoraMan = -1, salidaPend = null;
   var navSoltado = false, navId = null, navUlt = null, navCentro = null, navCargando = false, navEspera = 0, wake = null, audioCtx = null;
-  var ultAlerta = { tipo: "", tBip: 0, tVoz: 0 }, llego = false, fueraRuta = 0, ultRecalc = 0;
+  var ultAlerta = { tipo: "", tBip: 0, tVoz: 0 }, llego = false, fueraRuta = 0, ultRecalc = 0, recalcT = [], quietoCerca = 0, rumboAct = null, rumboBase = null, vigGen = 0, bgIds = [];
   var rutaMA = [], rutaAlong = null, llegoT = 0, guia = { t0: 0, dist: 0, ult: null };
 
   var ICONO = {
@@ -1306,10 +1306,16 @@
         modoRuta = m; pintarModos(); trazar(rutaOrigen, rutaDest, false, true);
       });
     });
-    $("btn-terminar").addEventListener("click", function () { detenerGuia(); borrarRuta(); });
+    $("btn-terminar").addEventListener("click", terminarManual);
     try { window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", pintarCiclorrutas); } catch (e) {}
     mapa.on("dragstart", function () { usuarioMovio = true; });
+    // Cualquier toque, rueda o gesto sobre el mapa cuenta como "estoy mirando": no se recentra solo.
+    ["pointerdown", "touchstart", "wheel", "mousedown"].forEach(function (t) {
+      $("mapa").addEventListener(t, function () { usuarioMovio = true; }, { passive: true, capture: true });
+    });
+    mapa.on("moveend", guardarVista);
     setEstado("idle");
+    restaurarVista();
     ubicarAlAbrir();
     setTimeout(cargarVista, 300);
   }
@@ -1833,7 +1839,7 @@
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 23, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 25, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -1902,7 +1908,7 @@
   function fechaCorta(t) { return new Date(t).toLocaleDateString("es-CO", { day: "numeric", month: "short" }).replace(".", "").replace(" de ", " "); }
   function kmTxt(km) { return km.toLocaleString("es-CO", { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
   function mostrarResumen(v) {
-    $("rv-dest").textContent = v.dest;
+    $("rv-dest").textContent = v.dest + (v.manual ? " (terminado a mano)" : "");
     $("rv-km").textContent = kmTxt(v.km) + " km";
     $("rv-min").textContent = v.min + " min";
     var ini = v.t - v.min * 60000;
@@ -1914,13 +1920,13 @@
     var ul = $("lista-viajes"); if (!ul) return;
     var a = leerViajes();
     ul.innerHTML = "";
-    if (!a.length) { var l0 = document.createElement("li"); l0.className = "vacio"; l0.textContent = "Aquí aparecen los viajes que termines al llegar."; ul.appendChild(l0); }
+    if (!a.length) { var l0 = document.createElement("li"); l0.className = "vacio"; l0.textContent = "Aquí aparecen tus viajes terminados."; ul.appendChild(l0); }
     a.forEach(function (v) {
       var li = document.createElement("li"), b = document.createElement("button");
       b.type = "button";
       b.innerHTML = "<b></b><small></small>";
       b.firstChild.textContent = v.dest;
-      b.lastChild.textContent = fechaCorta(v.t) + " · " + hh(v.t) + " · " + kmTxt(v.km) + " km · " + v.min + " min";
+      b.lastChild.textContent = fechaCorta(v.t) + " · " + hh(v.t) + " · " + kmTxt(v.km) + " km · " + v.min + " min" + (v.manual ? " · a mano" : "");
       b.addEventListener("click", function () { mostrarResumen(v); });
       li.appendChild(b); ul.appendChild(li);
     });
@@ -2021,15 +2027,31 @@
 
   function ubicar() {
     usuarioMovio = false;
+    vistaRecordada = false;
     obtenerUbicacion(function (pos) { mapa.setView(mostrarYo(pos), 17.5); });
   }
-  var usuarioMovio = false;
+  var usuarioMovio = false, VISTA_KEY = "ruta-legal-vista", vistaRecordada = false, tVista = null;
+  function guardarVista() {
+    clearTimeout(tVista);
+    tVista = setTimeout(function () {
+      try { var c = mapa.getCenter(); localStorage.setItem(VISTA_KEY, JSON.stringify({ lat: +c.lat.toFixed(5), lng: +c.lng.toFixed(5), z: +mapa.getZoom().toFixed(2), t: Date.now() })); } catch (e) {}
+    }, 600);
+  }
+  // Si dejaste el mapa en algún lado hace poco, se abre ahí. Si hace más de 20 min, se centra en ti.
+  function restaurarVista() {
+    try {
+      var v = JSON.parse(localStorage.getItem(VISTA_KEY) || "null");
+      if (v && isFinite(v.lat) && isFinite(v.lng) && isFinite(v.z) && Date.now() - v.t < 20 * 60000) {
+        mapa.setView([v.lat, v.lng], v.z); vistaRecordada = true;
+      }
+    } catch (e) {}
+  }
   // Al abrir el mapa te ubica de una vez; si ya moviste el mapa o elegiste algo, no te lo quita.
   function ubicarAlAbrir() {
     if (!navigator.geolocation) return;
     navigator.geolocation.getCurrentPosition(function (pos) {
       var ll = mostrarYo(pos);
-      if (!usuarioMovio && estadoMapa === "idle" && !lugar && !origen) mapa.setView(ll, 17.5);
+      if (!usuarioMovio && !vistaRecordada && estadoMapa === "idle" && !lugar && !origen) mapa.setView(ll, 17.5);
     }, function () {}, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
   }
 
@@ -2229,7 +2251,7 @@
       c.appendChild(bt);
     });
   }
-  function pedirValhalla(a, b, uso, vel, alts, extra) {
+  function pedirValhalla(a, b, uso, vel, alts, extra, rumbo) {
     var bici = { bicycle_type: "Hybrid", cycling_speed: vel, use_roads: uso };
     if (extra) for (var kx in extra) bici[kx] = extra[kx];
     var req = {
@@ -2238,6 +2260,7 @@
       costing_options: { bicycle: bici },
       directions_options: { language: "es-ES", units: "kilometers" }
     };
+    if (rumbo !== null && rumbo !== undefined) { req.locations[0].heading = Math.round(rumbo); req.locations[0].heading_tolerance = 50; }
     if (alts) req.alternates = 2;
     return fetch(VALHALLA + "?json=" + encodeURIComponent(JSON.stringify(req)))
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("http")); });
@@ -2260,7 +2283,8 @@
     rutaOrigen = a;
     if (!recalculo && !soloModo) toast("Trazando ruta...", 10000);
     $("btn-ir").disabled = true;
-    pedirValhalla(a, b, usoPara(modoRuta, e), vel, !recalculo && !paradas.length, extraPara(modoRuta))
+    var rumbo = (recalculo && rumboAct && Date.now() - rumboAct.t < 15000) ? rumboAct.h : null;
+    pedirValhalla(a, b, usoPara(modoRuta, e), vel, !recalculo && !paradas.length, extraPara(modoRuta), rumbo)
       .then(function (j) {
         if (mi !== idRuta) return;
         var alts = [j.trip];
@@ -2968,6 +2992,18 @@
     guardarViaje(viaje); mostrarResumen(viaje);
   }
 
+  // Terminar a mano: si ya recorriste algo, el viaje también queda guardado.
+  function terminarManual() {
+    var viaje = null;
+    if (navId !== null && guia && guia.dist >= 100) {
+      var km = guia.dist / 1000, min = Math.max(1, Math.round((Date.now() - guia.t0) / 60000));
+      diagEv("fin", { km: +km.toFixed(2), min: min, manual: true });
+      viaje = { t: Date.now(), dest: (lugar && lugar.nombre) || "Destino", km: +km.toFixed(2), min: min, manual: true };
+    }
+    detenerGuia(); borrarRuta();
+    if (viaje) { guardarViaje(viaje); mostrarResumen(viaje); }
+  }
+
   function avanzarRuta(ll, pr, kmh, acc) {
     var turn = $("turn");
     if (!rutaMan.length || !rutaPts.length || !pr) {
@@ -2990,7 +3026,8 @@
     }
     var ult = rutaMan.length - 1;
     // Un giro queda atrás solo si ya lo pasaste sobre la ruta Y sigues en ella. Pasar cerca de la esquina no basta.
-    while (sigIdx < ult && pr.along > rutaMA[sigIdx] + 12 && pr.desvio < 35) { sigIdx++; diagEv("giro", { sig: sigIdx }); }
+    // El margen baja cuando el siguiente punto está muy cerca (último giro pegado al destino).
+    while (sigIdx < ult && pr.desvio < 35 && pr.along > rutaMA[sigIdx] + Math.min(12, Math.max(3, (rutaMA[sigIdx + 1] - rutaMA[sigIdx]) * 0.6))) { sigIdx++; diagEv("giro", { sig: sigIdx }); }
     var m = rutaMan[sigIdx], d = Math.max(0, rutaMA[sigIdx] - pr.along);
     diagEst(pr);
     turn.hidden = false;
@@ -3003,7 +3040,11 @@
     $("guia-prog").style.width = Math.max(0, Math.min(100, (1 - pr.resto / Math.max(1, rutaInfo.total)) * 100)) + "%";
 
     var dFin = metros(ll, rutaPts[rutaPts.length - 1]);
-    if (sigIdx === ult && (dFin < 30 || (pr.resto < 20 && pr.desvio < 40))) {
+    // Llegada: cerca del final, o parado un rato cerca del destino. No depende de en qué giro vas.
+    if (kmh === 0 && dFin < 60 && pr.resto < 150) { if (!quietoCerca) quietoCerca = Date.now(); } else quietoCerca = 0;
+    var quietoLlego = quietoCerca && Date.now() - quietoCerca >= 20000;
+    if ((dFin < 30 && pr.resto < 80) || (pr.resto < 25 && pr.desvio < 40) || quietoLlego) {
+      sigIdx = ult; m = rutaMan[ult];
       $("turn-ico").innerHTML = svgGiro("arrive");
       $("turn-dist").textContent = "Llegaste";
       $("turn-ins").textContent = "Has llegado a tu destino.";
@@ -3045,8 +3086,11 @@
     if (acc && acc > 50) { /* señal muy mala: no decidimos nada */ }
     else if (pr.desvio > umbral && kmh >= 4) { if (!fueraRuta) { fueraRuta = ahora; diagEv("fuera", { desvio: Math.round(pr.desvio) }); } }
     else if (pr.desvio <= umbral) fueraRuta = 0;
-    if (fueraRuta && ahora - fueraRuta >= 3000 && rutaDest && ahora - ultRecalc > 6000) {
-      ultRecalc = ahora;
+    // Freno: si ya recalculó 2 veces en el último minuto, espera más y solo recalcula si te alejaste de verdad.
+    recalcT = recalcT.filter(function (x) { return ahora - x < 60000; });
+    var frenado = recalcT.length >= 2;
+    if (fueraRuta && ahora - fueraRuta >= 3000 && rutaDest && ahora - ultRecalc > (frenado ? 20000 : 6000) && (!frenado || pr.desvio > 100)) {
+      ultRecalc = ahora; recalcT.push(ahora);
       fueraRuta = 0;
       diagEv("recalculo", { desvio: Math.round(pr.desvio), along: Math.round(pr.along) });
       toast("Te saliste de la ruta. Recalculando...", 3000);
@@ -3081,6 +3125,7 @@
 
   var posAncla = null;
   function alPosicion(pos) {
+    if (navId === null) { limpiarVigilancia(); return; }   // sin guía activa no se hace nada con el GPS
     diagFix(pos);
     var ll = [pos.coords.latitude, pos.coords.longitude];
     var t = pos.timestamp || Date.now();
@@ -3092,6 +3137,12 @@
       if (kmh < 1.5) kmh = 0;
     }
     if (kmh < 3) kmh = 0;   // por debajo de 3 km/h cuenta como detenido
+    if (kmh >= 6) {   // rumbo de marcha, para pedir rutas nuevas que arranquen en tu sentido
+      var hd = pos.coords.heading;
+      if (hd !== null && hd !== undefined && isFinite(hd)) { rumboAct = { h: hd, t: t }; rumboBase = ll; }
+      else if (rumboBase && metros(rumboBase, ll) >= 8) { rumboAct = { h: rumboSeg(rumboBase, ll), t: t }; rumboBase = ll; }
+      else if (!rumboBase) rumboBase = ll;
+    }
     var acc0 = pos.coords.accuracy;
     // Quieto: si el GPS "baila" pocos metros alrededor del punto donde paraste, se congela la posición.
     if (kmh === 0 && posAncla && metros(posAncla, ll) < Math.max(10, Math.min(25, acc0 || 10))) {
@@ -3121,14 +3172,24 @@
   // En la app Android (Capacitor) el GPS sigue con la pantalla apagada gracias al plugin de segundo plano.
   function esApp() { var C = window.Capacitor; return !!(C && C.isNativePlatform && C.isNativePlatform()); }
   function plugBG() { return esApp() && window.Capacitor.Plugins && window.Capacitor.Plugins.BackgroundGeolocation || null; }
-  var bgId = null;
+  // Se cierran TODOS los seguimientos de ubicación (no solo el último) y se ignoran los que lleguen tarde.
+  function limpiarVigilancia() {
+    vigGen++;
+    var bg = plugBG();
+    bgIds.forEach(function (id) { try { if (bg) bg.removeWatcher({ id: id }); } catch (e) {} });
+    bgIds = [];
+    try { if (typeof navId === "number") navigator.geolocation.clearWatch(navId); } catch (e) {}
+  }
   function vigilar() {
+    limpiarVigilancia();
+    var mia = vigGen;
     var bg = plugBG();
     if (bg) {
       bg.addWatcher({
         backgroundTitle: "Ruta Legal activa", backgroundMessage: "Siguiendo tu ruta y tu velocidad.",
         requestPermissions: true, stale: false, distanceFilter: 0
       }, function (l, err) {
+        if (mia !== vigGen) return;
         if (err) {
           toast("No pude seguir tu ubicación. Activa el permiso de ubicación para Ruta Legal.", 6000);
           if (err.code === "NOT_AUTHORIZED") { try { bg.openSettings(); } catch (e) {} }
@@ -3136,11 +3197,11 @@
         }
         alPosicion({ coords: { latitude: l.latitude, longitude: l.longitude, accuracy: l.accuracy, heading: l.bearing, speed: l.speed }, timestamp: l.time });
       }).then(function (id) {
-        if (navId === null) bg.removeWatcher({ id: id }); else bgId = id;
+        if (mia !== vigGen || navId === null) { try { bg.removeWatcher({ id: id }); } catch (e) {} } else bgIds.push(id);
       });
       return "bg";
     }
-    return navigator.geolocation.watchPosition(alPosicion, function (err) {
+    return navigator.geolocation.watchPosition(function (pos) { if (mia === vigGen) alPosicion(pos); }, function (err) {
       toast("No pude seguir tu ubicación. Activa el permiso de ubicación del navegador para este sitio.", 6000);
       if (err && err.code === 1) { detenerGuia(); borrarRuta(); }
     }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
@@ -3154,6 +3215,7 @@
     } catch (e) {}
     if (navSoltado) { $("chk-sigue").checked = true; navSoltado = false; $("btn-recentrar").classList.remove("suelto"); }
     navCentro = null; navEspera = 0; llego = false; fueraRuta = 0; ultRecalc = 0; zoomObj = 18; zoomVotos = 0;
+    recalcT = []; quietoCerca = 0; rumboAct = null; rumboBase = null;
     guia = { t0: Date.now(), dist: 0, ult: null }; rutaAlong = null; llegoT = 0; diagIniciar();
     ultAlerta = { tipo: "", tBip: 0, tVoz: 0 };
     contra.trail = []; contra.n = 0; contra.aviso = false;
@@ -3182,11 +3244,9 @@
     ponerSilencio(false);
     document.body.classList.remove("sobrelim");
     posAncla = null;
-    try {
-      if (navId === "bg") { if (bgId !== null && plugBG()) plugBG().removeWatcher({ id: bgId }); bgId = null; }
-      else if (navId !== null) navigator.geolocation.clearWatch(navId);
-    } catch (e) {}
+    limpiarVigilancia();
     navId = null;
+    diag = null;
     try { var ka2 = esApp() && window.Capacitor.Plugins && window.Capacitor.Plugins.KeepAwake; if (ka2) ka2.allowSleep().catch(function () {}); } catch (e) {}
     try { if (wake) wake.release(); } catch (e) {}
     wake = null;
