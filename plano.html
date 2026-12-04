@@ -778,7 +778,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 25 (GPS y llegada)</span></p>
+    <p class="leyenda"><span id="version">Versión 26 (GPS doble)</span></p>
   </div>
 
   <div class="ov ov-bottom">
@@ -1073,7 +1073,7 @@
   var lugar = null, origen = null, ultToque = 0, ultReverso = 0, tToast = null, idRuta = 0;
   var rutaPts = [], rutaMan = [], rutaAcum = [], rutaInfo = null, rutaDest = null, sigIdx = 0, avisadoMan = -1, largoMan = -1, ahoraMan = -1, salidaPend = null;
   var navSoltado = false, navId = null, navUlt = null, navCentro = null, navCargando = false, navEspera = 0, wake = null, audioCtx = null;
-  var ultAlerta = { tipo: "", tBip: 0, tVoz: 0 }, llego = false, fueraRuta = 0, ultRecalc = 0, recalcT = [], quietoCerca = 0, rumboAct = null, rumboBase = null, vigGen = 0, bgIds = [];
+  var ultAlerta = { tipo: "", tBip: 0, tVoz: 0 }, llego = false, fueraRuta = 0, ultRecalc = 0, recalcT = [], quietoCerca = 0, rumboAct = null, rumboBase = null, vigGen = 0, bgIds = [], webId = null, vigTimer = null, ultFix = 0, ultFixLL = null, iniGuiaT = 0, reinicios = 0;
   var rutaMA = [], rutaAlong = null, llegoT = 0, guia = { t0: 0, dist: 0, ult: null };
 
   var ICONO = {
@@ -1839,7 +1839,7 @@
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 25, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 26, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -3126,6 +3126,10 @@
   var posAncla = null;
   function alPosicion(pos) {
     if (navId === null) { limpiarVigilancia(); return; }   // sin guía activa no se hace nada con el GPS
+    var ahoraFix = Date.now(), llFix = [pos.coords.latitude, pos.coords.longitude];
+    // El plugin y el navegador pueden traer la misma lectura: si llega casi igual y casi al mismo tiempo, se descarta.
+    if (ultFixLL && ahoraFix - ultFix < 1000 && metros(ultFixLL, llFix) < 3) return;
+    ultFix = ahoraFix; ultFixLL = llFix;
     diagFix(pos);
     var ll = [pos.coords.latitude, pos.coords.longitude];
     var t = pos.timestamp || Date.now();
@@ -3174,37 +3178,51 @@
   function plugBG() { return esApp() && window.Capacitor.Plugins && window.Capacitor.Plugins.BackgroundGeolocation || null; }
   // Se cierran TODOS los seguimientos de ubicación (no solo el último) y se ignoran los que lleguen tarde.
   function limpiarVigilancia() {
-    vigGen++;
     var bg = plugBG();
     bgIds.forEach(function (id) { try { if (bg) bg.removeWatcher({ id: id }); } catch (e) {} });
     bgIds = [];
-    try { if (typeof navId === "number") navigator.geolocation.clearWatch(navId); } catch (e) {}
+    try { if (webId !== null) navigator.geolocation.clearWatch(webId); } catch (e) {}
+    webId = null;
   }
+  // Abre dos fuentes de ubicación a la vez: el plugin de segundo plano (sigue con la pantalla apagada)
+  // y el GPS normal del navegador (el que ya funciona fuera de la guía). Si una falla, la otra sigue.
   function vigilar() {
     limpiarVigilancia();
-    var mia = vigGen;
     var bg = plugBG();
     if (bg) {
-      bg.addWatcher({
-        backgroundTitle: "Ruta Legal activa", backgroundMessage: "Siguiendo tu ruta y tu velocidad.",
-        requestPermissions: true, stale: false, distanceFilter: 0
-      }, function (l, err) {
-        if (mia !== vigGen) return;
-        if (err) {
-          toast("No pude seguir tu ubicación. Activa el permiso de ubicación para Ruta Legal.", 6000);
-          if (err.code === "NOT_AUTHORIZED") { try { bg.openSettings(); } catch (e) {} }
-          return;
-        }
-        alPosicion({ coords: { latitude: l.latitude, longitude: l.longitude, accuracy: l.accuracy, heading: l.bearing, speed: l.speed }, timestamp: l.time });
-      }).then(function (id) {
-        if (mia !== vigGen || navId === null) { try { bg.removeWatcher({ id: id }); } catch (e) {} } else bgIds.push(id);
-      });
-      return "bg";
+      try {
+        bg.addWatcher({
+          backgroundTitle: "Ruta Legal activa", backgroundMessage: "Siguiendo tu ruta y tu velocidad.",
+          requestPermissions: true, stale: false, distanceFilter: 0
+        }, function (l, err) {
+          if (err) {
+            toast("No pude seguir tu ubicación. Activa el permiso de ubicación para Ruta Legal.", 6000);
+            if (err.code === "NOT_AUTHORIZED") { try { bg.openSettings(); } catch (e) {} }
+            return;
+          }
+          if (!l) return;
+          alPosicion({ coords: { latitude: l.latitude, longitude: l.longitude, accuracy: l.accuracy, heading: l.bearing, speed: l.speed }, timestamp: l.time });
+        }).then(function (id) {
+          if (navId === null) { try { bg.removeWatcher({ id: id }); } catch (e) {} } else bgIds.push(id);
+        }).catch(function () {});
+      } catch (e) {}
     }
-    return navigator.geolocation.watchPosition(function (pos) { if (mia === vigGen) alPosicion(pos); }, function (err) {
-      toast("No pude seguir tu ubicación. Activa el permiso de ubicación del navegador para este sitio.", 6000);
-      if (err && err.code === 1) { detenerGuia(); borrarRuta(); }
-    }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    try {
+      webId = navigator.geolocation.watchPosition(function (pos) { alPosicion(pos); }, function (err) {
+        if (err && err.code === 1) toast("No pude seguir tu ubicación. Activa el permiso de ubicación para Ruta Legal.", 6000);
+      }, { enableHighAccuracy: true, maximumAge: 1000, timeout: 20000 });
+    } catch (e) {}
+    return "gps";
+  }
+  // Vigilante: si en 12 s no llega ninguna posición, se reinician los dos seguimientos.
+  function vigilante() {
+    if (navId === null) { clearInterval(vigTimer); vigTimer = null; return; }
+    if (Date.now() - Math.max(ultFix, iniGuiaT) > 12000) {
+      reinicios++; iniGuiaT = Date.now();
+      diagEv("gps_reinicio", { n: reinicios });
+      if (reinicios === 1) toast("Buscando señal de GPS. Revisa que la ubicación esté activada.", 5000);
+      vigilar();
+    }
   }
 
   function iniciarGuia() {
@@ -3216,6 +3234,7 @@
     if (navSoltado) { $("chk-sigue").checked = true; navSoltado = false; $("btn-recentrar").classList.remove("suelto"); }
     navCentro = null; navEspera = 0; llego = false; fueraRuta = 0; ultRecalc = 0; zoomObj = 18; zoomVotos = 0;
     recalcT = []; quietoCerca = 0; rumboAct = null; rumboBase = null;
+    ultFix = 0; ultFixLL = null; iniGuiaT = Date.now(); reinicios = 0;
     guia = { t0: Date.now(), dist: 0, ult: null }; rutaAlong = null; llegoT = 0; diagIniciar();
     ultAlerta = { tipo: "", tBip: 0, tVoz: 0 };
     contra.trail = []; contra.n = 0; contra.aviso = false;
@@ -3231,6 +3250,7 @@
     msgGuia("Buscando señal de GPS...");
     if (navUlt) mapa.setView(navUlt.ll, 17);
     navId = vigilar();
+    clearInterval(vigTimer); vigTimer = setInterval(vigilante, 4000);
     pedirWake();
     salidaPend = origen;
     domAuto = false; cvHits = 0; cvFuera = 0; tramosCV = [];
@@ -3244,6 +3264,7 @@
     ponerSilencio(false);
     document.body.classList.remove("sobrelim");
     posAncla = null;
+    clearInterval(vigTimer); vigTimer = null;
     limpiarVigilancia();
     navId = null;
     diag = null;
