@@ -778,7 +778,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 26 (GPS doble)</span></p>
+    <p class="leyenda"><span id="version">Versión 27 (guía tranquila)</span></p>
   </div>
 
   <div class="ov ov-bottom">
@@ -1839,7 +1839,7 @@
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 26, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 27, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2284,7 +2284,9 @@
     if (!recalculo && !soloModo) toast("Trazando ruta...", 10000);
     $("btn-ir").disabled = true;
     var rumbo = (recalculo && rumboAct && Date.now() - rumboAct.t < 15000) ? rumboAct.h : null;
-    pedirValhalla(a, b, usoPara(modoRuta, e), vel, !recalculo && !paradas.length, extraPara(modoRuta), rumbo)
+    var usoRuta = usoPara(modoRuta, e);
+    if (recalculo && recalcT.length >= 2) usoRuta = 1;   // si ignoras la ruta, la nueva no evita las avenidas
+    pedirValhalla(a, b, usoRuta, vel, !recalculo && !paradas.length, extraPara(modoRuta), rumbo)
       .then(function (j) {
         if (mi !== idRuta) return;
         var alts = [j.trip];
@@ -2310,6 +2312,10 @@
         });
         rutaPts = pts; rutaMan = man; rutaDest = b;
         sigIdx = 0; avisadoMan = -1; largoMan = -1; ahoraMan = -1; llego = false; fueraRuta = 0; rutaAlong = null; llegoT = 0;
+        if (recalculo) {   // recalcular es en silencio: no se muestra ni se repite la salida ("Vaya hacia...")
+          avisadoMan = 0; largoMan = 0; ahoraMan = 0;
+          if (man.length > 1 && /^(1|2|3)$/.test(String(man[0].type))) sigIdx = 1;
+        }
         rutaAcum = [0];
         for (var i = 1; i < pts.length; i++) rutaAcum[i] = rutaAcum[i - 1] + metros(pts[i - 1], pts[i]);
         rutaMA = man.map(function (mm) { return rutaAcum[Math.min(mm.begin_shape_index, rutaAcum.length - 1)]; });
@@ -2888,8 +2894,14 @@
       toast(silenciado ? "Voz y sonidos silenciados. Los avisos siguen en pantalla." : "Voz activada.", 2500);
     });
   }
-  function hablar(t) {
+  var ultVoz = { t: 0, txt: "", fin: 0 };
+  // Una frase a la vez: no se repite la misma en 10 s y, si hay una hablando, las no urgentes se descartan.
+  function hablar(t, urgente) {
     if (silenciado) return;
+    var ah = Date.now();
+    if (t === ultVoz.txt && ah - ultVoz.t < 10000) return;
+    if (!urgente && ah < ultVoz.fin) return;
+    ultVoz = { t: ah, txt: t, fin: ah + Math.max(1500, t.length * 70) };
     try {
       var tts = plugTTS();
       if (tts) { tts.speak({ text: t, lang: "es-CO", rate: 1.0, pitch: 1.0, volume: 1.0, queueStrategy: 0 }).catch(function () {}); return; }
@@ -2975,8 +2987,8 @@
     var ahora = Date.now();
     if (tipo && $("chk-voz").checked) {
       // Un pitido y una frase al pasarse; si sigue pasado, un solo recordatorio por voz a los 30 s.
-      if (tipo !== ultAlerta.tipo && ahora - ultAlerta.tBip > 15000) { pitar(); ultAlerta.tBip = ahora; hablar(voz); ultAlerta.tVoz = ahora; diagEv("alerta", { tipo: tipo }); }
-      else if (tipo === ultAlerta.tipo && ahora - ultAlerta.tVoz > 30000) { hablar(voz); ultAlerta.tVoz = ahora; }
+      if (tipo !== ultAlerta.tipo && ahora - ultAlerta.tBip > 15000) { pitar(); ultAlerta.tBip = ahora; hablar(voz, true); ultAlerta.tVoz = ahora; diagEv("alerta", { tipo: tipo }); }
+      else if (tipo === ultAlerta.tipo && ahora - ultAlerta.tVoz > 30000) { hablar(voz, true); ultAlerta.tVoz = ahora; }
     }
     ultAlerta.tipo = tipo;
     msgGuia(idxCiclo.length ? "" : (cicloEstado === "cargando" ? "Cargando las ciclorrutas de la zona..." :
@@ -3050,7 +3062,7 @@
       $("turn-ins").textContent = "Has llegado a tu destino.";
       if (!llego) {
         llegoT = Date.now(); diagEv("llegada", {});
-        if ($("chk-voz").checked) hablar("Llegó a su destino.");
+        if ($("chk-voz").checked) hablar("Llegó a su destino.", true);
       }
       llego = true;
       // La guía se cierra sola unos segundos después de llegar.
@@ -3058,25 +3070,32 @@
       return;
     }
     llego = false;
-    $("turn-ico").innerHTML = iconoGiro(m.type);
-    $("turn-dist").textContent = textoDistancia(d);
-    var ins = m.instruction;
-    if (sigIdx === ult && /^(4|5|6)$/.test(String(m.type))) ins = "Llegas a tu destino.";
-    else if (/^Llegaste a la parada/.test(ins)) ins = ins.replace("Llegaste", "Llegas");
-    $("turn-ins").textContent = ins;
-    var frase = fraseGiro(m, m.instruction), esMeta = sigIdx === ult && /^(4|5|6)$/.test(String(m.type));
-    if (d < 150 && avisadoMan !== sigIdx) {
-      avisadoMan = sigIdx;
-      if ($("chk-voz").checked) hablar("En " + decirMetros(d) + ", " + frase + ".");
-    }
-    if (d < 30 && ahoraMan !== sigIdx && !esMeta) {
-      ahoraMan = sigIdx;
-      if ($("chk-voz").checked) hablar(cap(frase) + ".");
-    }
-    // Tramo largo: avisa cuánto falta antes del próximo giro.
-    if (d >= 250 && largoMan !== sigIdx) {
-      largoMan = sigIdx;
-      if ($("chk-voz").checked) hablar("Siga " + decirMetros(d) + (esMeta ? " hasta su destino." : " y luego " + frase + "."));
+    var siguiendo = recalcT.length >= 2 && pr.desvio > Math.max(25, Math.min(45, (acc || 10) * 1.5));   // vas por tu camino
+    if (siguiendo) {
+      $("turn-ico").innerHTML = iconoGiro(1);
+      $("turn-dist").textContent = textoDistancia(dFin);
+      $("turn-ins").textContent = "Siguiendo tu camino";
+    } else {
+      $("turn-ico").innerHTML = iconoGiro(m.type);
+      $("turn-dist").textContent = textoDistancia(d);
+      var ins = m.instruction;
+      if (sigIdx === ult && /^(4|5|6)$/.test(String(m.type))) ins = "Llegas a tu destino.";
+      else if (/^Llegaste a la parada/.test(ins)) ins = ins.replace("Llegaste", "Llegas");
+      $("turn-ins").textContent = ins;
+      var frase = fraseGiro(m, m.instruction), esMeta = sigIdx === ult && /^(4|5|6)$/.test(String(m.type));
+      if (d < 150 && avisadoMan !== sigIdx) {
+        avisadoMan = sigIdx;
+        if (d >= 30 && $("chk-voz").checked) hablar("En " + decirMetros(d) + ", " + frase + ".");
+      }
+      if (d < 30 && ahoraMan !== sigIdx && !esMeta) {
+        ahoraMan = sigIdx;
+        if ($("chk-voz").checked) hablar(cap(frase) + ".", true);
+      }
+      // Tramo largo: avisa cuánto falta antes del próximo giro.
+      if (d >= 250 && largoMan !== sigIdx) {
+        largoMan = sigIdx;
+        if ($("chk-voz").checked) hablar("Siga " + decirMetros(d) + (esMeta ? " hasta su destino." : " y luego " + frase + "."));
+      }
     }
 
     if (paradas.length && metros(ll, paradas[0]) < 35) { paradas.shift(); toast("Parada alcanzada.", 3000); dibujarMarcadores(); }
@@ -3087,15 +3106,13 @@
     else if (pr.desvio > umbral && kmh >= 4) { if (!fueraRuta) { fueraRuta = ahora; diagEv("fuera", { desvio: Math.round(pr.desvio) }); } }
     else if (pr.desvio <= umbral) fueraRuta = 0;
     // Freno: si ya recalculó 2 veces en el último minuto, espera más y solo recalcula si te alejaste de verdad.
-    recalcT = recalcT.filter(function (x) { return ahora - x < 60000; });
-    var frenado = recalcT.length >= 2;
-    if (fueraRuta && ahora - fueraRuta >= 3000 && rutaDest && ahora - ultRecalc > (frenado ? 20000 : 6000) && (!frenado || pr.desvio > 100)) {
+    recalcT = recalcT.filter(function (x) { return ahora - x < 90000; });
+    var frenado = recalcT.length >= 2;   // ya recalculó dos veces seguidas: vas por tu camino
+    if (fueraRuta && ahora - fueraRuta >= 3000 && rutaDest && ahora - ultRecalc > (frenado ? 60000 : 8000)) {
       ultRecalc = ahora; recalcT.push(ahora);
       fueraRuta = 0;
       diagEv("recalculo", { desvio: Math.round(pr.desvio), along: Math.round(pr.along) });
-      toast("Te saliste de la ruta. Recalculando...", 3000);
-      if ($("chk-voz").checked) hablar("Recalculando la ruta.");
-      trazar(ll, rutaDest, true);
+      trazar(ll, rutaDest, true);   // en silencio: sin voz ni aviso
     }
   }
 
@@ -3131,6 +3148,8 @@
     if (ultFixLL && ahoraFix - ultFix < 1000 && metros(ultFixLL, llFix) < 3) return;
     ultFix = ahoraFix; ultFixLL = llFix;
     diagFix(pos);
+    // Al arrancar el GPS aún no tiene precisión (100 m o más): esas lecturas no deciden nada.
+    if (pos.coords.accuracy > 50 && ahoraFix - guia.t0 < 15000) return;
     var ll = [pos.coords.latitude, pos.coords.longitude];
     var t = pos.timestamp || Date.now();
     var ms = pos.coords.speed;
