@@ -798,7 +798,7 @@
     <p class="grupo" style="margin-top:10px">Respaldo</p>
     <button type="button" class="capa-op" id="btn-respaldo">Guardar respaldo<small>Sitios, historial, bici y ajustes</small></button>
     <button type="button" class="capa-op" id="btn-restaurar">Restaurar respaldo<small>Elige el archivo que guardaste</small></button>
-    <input type="file" id="file-restaurar" accept=".json,application/json,text/plain" hidden>
+    <input type="file" id="file-restaurar" hidden>
     <p class="grupo" style="margin-top:10px">Viajes recientes</p>
     <ul class="viajes" id="lista-viajes"></ul>
     <button type="button" class="capa-op" id="btn-borrar-viajes" hidden>Borrar lista de viajes</button>
@@ -807,7 +807,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 27 (guía tranquila, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
+    <p class="leyenda"><span id="version">Versión 28 (direcciones del Catastro, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -2123,6 +2123,69 @@ if (window.maplibregl) {
       });
   }
 
+  // Dirección oficial del Catastro: la tabla Predio (PREDIRECC, p. ej. "KR 5 6B 51") se relaciona con el Lote (polígono).
+  // Es la misma fuente del visor Mapas Bogotá: da la puerta exacta, no una esquina ni una aproximación.
+  var CAT_LOTE = "https://serviciosgis.catastrobogota.gov.co/arcgis/rest/services/catastro/lote/MapServer";
+  function arcJson(url) {
+    return fetch(url + "&f=json").then(function (r) { return r.ok ? r.json() : Promise.reject(new Error("http " + r.status)); })
+      .then(function (j) { if (j && j.error) { var er = new Error("servicio"); er.servicio = true; throw er; } return j; })
+      .catch(function (e) { if (e && e.servicio) throw e; return jsonp(url).then(function (d) { if (d && d.error) throw new Error(d.error.message || "servicio"); return d; }); });
+  }
+  function variantesCatastro(q) {
+    var l = limpiarDireccion(q);
+    var m = /^(Avenida Calle|Avenida Carrera|Calle|Carrera|Diagonal|Transversal)\s+(\d+\s?[A-Za-z]?)(\s+Bis)?(?:\s+(Sur|Este))?\s+(\d+\s?[A-Za-z]?)\s*[- ]\s*(\d+)(?:\s+(Sur|Este))?$/i.exec(l);
+    if (!m) return null;
+    var sigla = SIGLAS[m[1].toLowerCase()], siglas = [sigla];
+    if (sigla === "AK") siglas.push("KR"); if (sigla === "AC") siglas.push("CL");
+    function esp(x) { return x.replace(/(\d)([A-Z])$/, "$1 $2"); }
+    function dos(x) { x = x.replace(/\s/g, "").toUpperCase(); var e = esp(x); return e === x ? [x] : [x, e]; }
+    var cu = (m[4] || m[7] || "").toUpperCase(), cqs = cu ? (cu.charAt(0) === "S" ? ["S", "SUR"] : ["E", "ESTE"]) : [""];
+    var pos = cu ? ["via", "fin"] : ["via"], puerta = String(parseInt(m[6], 10)), out = [];
+    siglas.forEach(function (sg) { dos(m[2]).forEach(function (nv) { dos(m[5]).forEach(function (cr) { cqs.forEach(function (cq) { pos.forEach(function (ps) {
+      var v = sg + " " + nv + (m[3] ? " BIS" : "") + (ps === "via" && cq ? " " + cq : "") + " " + cr + " " + puerta + (ps === "fin" && cq ? " " + cq : "");
+      if (out.indexOf(v) < 0) out.push(v);
+    }); }); }); }); });
+    return out;
+  }
+  function centroLote(g) {
+    var ring = g && g.rings && g.rings[0];
+    if (!ring || !ring.length) return null;
+    var x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    ring.forEach(function (p) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); });
+    return { lat: (y0 + y1) / 2, lon: (x0 + x1) / 2 };
+  }
+  function buscarCatastro(q) {
+    var vars = variantesCatastro(q);
+    if (!vars) return Promise.resolve([]);
+    var p = BQ.parse(q);
+    var where = vars.map(function (v) { return "PREDIRECC LIKE '" + v + "%'"; }).join(" OR ");
+    var url = CAT_LOTE + "/3/query?where=" + encodeURIComponent(where) + "&outFields=" + encodeURIComponent("OBJECTID,PREDIRECC,PRENBARRIO,PRECBARRIO,PRECMANZ,PRECPREDIO") + "&returnGeometry=false&resultRecordCount=40";
+    return arcJson(url).then(function (j) {
+      var fs = (j.features || []).filter(function (f) {
+        var d = String((f.attributes || {}).PREDIRECC || "").toUpperCase().replace(/\s+/g, " ").trim();
+        return vars.some(function (v) { return d === v || d.indexOf(v + " ") === 0; });
+      });
+      if (!fs.length) return [];
+      var a = fs[0].attributes;
+      function resultado(c) {
+        if (!c) return [];
+        return [{ lat: c.lat, lon: c.lon, nombre: p.direccion || q, sub: "Dirección oficial del Catastro de Bogotá" + (a.PRENBARRIO ? " · " + String(a.PRENBARRIO).trim() : "") }];
+      }
+      var rel = CAT_LOTE + "/3/queryRelatedRecords?objectIds=" + a.OBJECTID + "&relationshipId=2&outFields=LOTCODIGO&returnGeometry=true&outSR=4326";
+      return arcJson(rel).then(function (r) {
+        var g = (r.relatedRecordGroups || [])[0], rr = g && g.relatedRecords && g.relatedRecords[0];
+        var c = rr && centroLote(rr.geometry);
+        if (c) return resultado(c);
+        throw new Error("sin relación");
+      }).catch(function () {
+        var cod = String(a.PRECBARRIO || "") + String(a.PRECMANZ || "") + String(a.PRECPREDIO || "");
+        if (cod.length < 8) return [];
+        var u2 = CAT_LOTE + "/0/query?where=" + encodeURIComponent("LOTCODIGO LIKE '" + cod + "%'") + "&outFields=LOTCODIGO&returnGeometry=true&outSR=4326&resultRecordCount=1";
+        return arcJson(u2).then(function (r2) { var f2 = (r2.features || [])[0]; return resultado(f2 && centroLote(f2.geometry)); });
+      });
+    }).catch(function () { return []; });
+  }
+
   var busquedaId = 0;
   function conTiempo(p, ms) {
     return Promise.race([p, new Promise(function (_, rej) { setTimeout(function () { rej(new Error("tardó demasiado")); }, ms); })]);
@@ -2144,9 +2207,7 @@ if (window.maplibregl) {
       var via = nums[0], cruce = nums[nums.length - 2], puerta = nums[nums.length - 1];
       var buenos = items.filter(function (x) { if (x.ref) return true; var n = txt(x); return n.indexOf(via) >= 0 && n.indexOf(cruce) >= 0 && n.indexOf(puerta) >= 0; });
       if (buenos.length) return buenos.sort(porCerca).slice(0, 3);
-      var misma = items.filter(function (x) { return txt(x).indexOf(via) >= 0; }).sort(porCerca)[0];
-      if (!misma) return [];
-      return [{ lat: misma.lat, lon: misma.lon, nombre: misma.nombre, sub: "Ubicación aproximada \u00b7 " + (misma.sub || "") }];
+      return [];   // mejor decir "no la encontré" que poner un punto lejano como si fuera la dirección
     }
     if (esVia && nums.length === 1) {
       var vistos = {};
@@ -2166,11 +2227,12 @@ if (window.maplibregl) {
     var id = ++busquedaId;
     var soloRapida = !!auto && !direccionCompleta(q);
     if (!auto) { toast("Buscando...", 60000); $("resultados").hidden = true; }
-    var R = { lupap: null, nom: null, pho: null, esq: null, pla: null }, pend = 5, fallas = [];
-    if (soloRapida) { R.lupap = []; R.nom = []; R.esq = []; R.pla = []; pend = 1; }
+    var R = { lupap: null, nom: null, pho: null, esq: null, pla: null, cat: null }, pend = 6, fallas = [];
+    if (soloRapida) { R.lupap = []; R.nom = []; R.esq = []; R.pla = []; R.cat = []; pend = 1; }
     function pintar() {
       var items = [];
-      if (R.pla !== null) items = (R.pla.length ? R.pla : (R.esq || [])).slice();
+      if (R.cat && R.cat.length) items = R.cat.slice();
+      else if (R.pla !== null) items = (R.pla.length ? R.pla : (R.esq || [])).slice();
       items.forEach(function (x) { x.ref = true; });
       (R.lupap || []).forEach(function (n) { items.push(n); });
       [R.nom, R.pho].forEach(function (lista) {
@@ -2193,6 +2255,7 @@ if (window.maplibregl) {
       conTiempo(buscarNominatim(q), 7000).then(function (v) { listo("nom", v); }, falla("nom", "Nominatim"));
       conTiempo(buscarEsquina(q), 8000).then(function (v) { listo("esq", v); }, function () { listo("esq", []); });
       conTiempo(buscarPlaca(q), 8000).then(function (v) { listo("pla", v); }, function () { listo("pla", []); });
+      conTiempo(buscarCatastro(q), 10000).then(function (v) { listo("cat", v); }, function () { listo("cat", []); });
     }
     conTiempo(buscarPhoton(q), 6000).then(function (v) { listo("pho", v); }, falla("pho", "Photon"));
   }
@@ -2276,7 +2339,7 @@ if (window.maplibregl) {
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 27, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 28, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2389,8 +2452,9 @@ if (window.maplibregl) {
     }
     var C = window.Capacitor, P = C && C.Plugins, fs = P && P.Filesystem, sh = P && P.Share;
     if (esApp() && fs && sh) {
+      toast("En la ventana que se abre elige Descargas o «Guardar en Archivos».", 5000);
       fs.writeFile({ path: nombre, data: json, directory: "CACHE", encoding: "utf8" })
-        .then(function (r) { return sh.share({ title: "Respaldo de Ruta Legal", url: r.uri, dialogTitle: "Guardar respaldo" }); })
+        .then(function (r) { return sh.share({ title: "Respaldo de Ruta Legal", url: r.uri, dialogTitle: "Guardar respaldo en Descargas" }); })
         .catch(function (e) { if (e && /cancel/i.test(String(e.message || e))) return; porDescarga(); });
       return;
     }
