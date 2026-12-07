@@ -1313,6 +1313,7 @@
     ["pointerdown", "touchstart", "wheel", "mousedown"].forEach(function (t) {
       $("mapa").addEventListener(t, function () { usuarioMovio = true; brujulaTocando = Date.now(); }, { passive: true, capture: true });
     });
+    requestAnimationFrame(animarRumbo);
     window.addEventListener("deviceorientationabsolute", alBrujula, true);
     window.addEventListener("deviceorientation", alBrujula, true);
     mapa.on("moveend", guardarVista);
@@ -2086,14 +2087,24 @@
     if (h === null || !isFinite(h)) return;
     brujulaH = brujulaH === null ? h : (brujulaH + (((h - brujulaH + 540) % 360) - 180) * 0.3 + 360) % 360;
     var t = Date.now(), cr = $("chk-rumbo");
-    if (t - ultBrujula < 120) return;
     if (cr && !cr.checked) return;
-    if (t - brujulaTocando < 3000) return;                                  // lo estás tocando
     if (navId !== null && t - velT < 3000 && velAct >= 4) return;           // rodando: manda el rumbo del GPS
-    if (Math.abs(((brujulaH - rumboYo + 540) % 360) - 180) < 3) return;
-    ultBrujula = t; rumboYo = brujulaH;
-    if (ultPosYo) mostrarYo({ coords: { latitude: ultPosYo.latitude, longitude: ultPosYo.longitude, accuracy: ultPosYo.accuracy, heading: rumboYo, speed: 2 } });
-    if (mapa && mapa.rotar) mapa.rotar(rumboYo);
+    rumboYo = brujulaH;                                                     // el bucle de cuadros se encarga de moverlo suave
+  }
+  // Movimiento continuo: cada cuadro acerca el rumbo mostrado al rumbo real (mapa y flecha con el mismo valor).
+  var rumboVis = null, ultAplicado = null, yoRotEl = null;
+  function animarRumbo() {
+    requestAnimationFrame(animarRumbo);
+    if (rumboVis === null) { rumboVis = rumboYo; ultAplicado = rumboYo; }
+    var d = ((rumboYo - rumboVis + 540) % 360) - 180;
+    if (Math.abs(d) < 0.2) return;   // décimas de grado no se ven: no gastar batería
+    var rodando = navId !== null && Date.now() - velT < 3000 && velAct >= 4;
+    rumboVis = (rumboVis + d * (rodando ? 0.07 : 0.2) + 360) % 360;
+    if (yoRotEl) yoRotEl.style.transform = "rotate(" + rumboVis.toFixed(1) + "deg)";
+    var cr = $("chk-rumbo");
+    if (mapa && mapa.fijarRumbo && cr && cr.checked && Date.now() - brujulaTocando > 3000 && Math.abs(((rumboVis - ultAplicado + 540) % 360) - 180) > 0.2) {
+      ultAplicado = rumboVis; mapa.fijarRumbo(rumboVis);
+    }
   }
   function mostrarYo(pos) {
     ultPosYo = pos.coords;
@@ -2116,6 +2127,8 @@
         })
       })
     ]).addTo(mapa);
+    yoRotEl = document.querySelector(".yo-rot");
+    if (yoRotEl && rumboVis !== null) yoRotEl.style.transform = "rotate(" + rumboVis.toFixed(1) + "deg)";
     return ll;
   }
 
