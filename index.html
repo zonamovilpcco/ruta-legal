@@ -778,18 +778,26 @@
     <input id="chk-edif" type="checkbox" checked hidden>
     <script>
     (function () {
-      var K = "ruta-legal-vista", v = "3d";
-      try { v = localStorage.getItem(K) === "plano" ? "plano" : "3d"; } catch (e) {}
+      var K = "ruta-legal-3d", KG = "ruta-legal-giro", v = "3d", giro = true;
+      try { v = localStorage.getItem(K) === "plano" ? "plano" : "3d"; giro = localStorage.getItem(KG) !== "no"; } catch (e) {}
+      // Cubo: SOLO inclinación y edificios en 3D.
       function poner(x, guardar) {
         v = x;
-        ["chk-rumbo", "chk-3d", "chk-edif"].forEach(function (id) {
+        ["chk-3d", "chk-edif"].forEach(function (id) {
           var c = document.getElementById(id); c.checked = x === "3d"; c.dispatchEvent(new Event("change"));
         });
         var f = document.getElementById("btn-3d"); if (f) f.setAttribute("aria-pressed", x === "3d" ? "true" : "false");
         if (guardar) { try { localStorage.setItem(K, x); } catch (e) {} }
       }
-      window.__vista = poner;
-      poner(v, false);
+      // Brújula: SOLO el giro del mapa según hacia dónde miras.
+      function ponerGiro(on, guardar) {
+        giro = on;
+        var c = document.getElementById("chk-rumbo"); c.checked = on; c.dispatchEvent(new Event("change"));
+        var f = document.getElementById("btn-norte"); if (f) f.setAttribute("aria-pressed", on ? "true" : "false");
+        if (guardar) { try { localStorage.setItem(KG, on ? "si" : "no"); } catch (e) {} }
+      }
+      window.__vista = poner; window.__giro = ponerGiro;
+      poner(v, false); ponerGiro(giro, false);
     })();
     </script>
     <p class="grupo" style="margin-top:6px">Capas del mapa</p>
@@ -807,7 +815,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 28 (direcciones del Catastro, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
+    <p class="leyenda"><span id="version">Versión 29 (mapa que gira, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -815,7 +823,7 @@
 
     <div class="row-fab">
       <div class="col-fab">
-        <button class="fab" id="btn-norte" type="button" hidden aria-label="Brújula: norte arriba">
+        <button class="fab" id="btn-norte" type="button" aria-pressed="true" aria-label="Girar el mapa según hacia dónde miro">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l4 9h-8l4-9z" fill="currentColor"/><path d="M8 14l4 7 4-7"/></svg>
         </button>
     <button class="fab" id="btn-mute" type="button" aria-label="Silenciar avisos de voz" aria-pressed="false" hidden>
@@ -1246,6 +1254,7 @@ if (window.maplibregl) {
   P.getPitch = function () { return this._m.getPitch(); };
   P.inclinar = function (grados) { this._m.easeTo({ pitch: grados, duration: 600 }); };
   P.norte = function () { this._m.easeTo({ bearing: 0, duration: 500 }); };
+  P.rotar = function (b) { this._m.easeTo({ bearing: b, duration: 250, easing: function (x) { return x; }, essential: true }); };
   // Coloca la flecha en la parte baja de la zona libre del mapa (entre la tarjeta de arriba y el panel de abajo).
   P._offsetY = function () {
     try {
@@ -1593,8 +1602,8 @@ if (window.maplibregl) {
   function actualizarNorte() {
     if (!mapa || !mapa.getBearing) return;
     var b = mapa.getBearing(), g = estadoMapa === "guia";
-    $("btn-norte").hidden = !(g || Math.abs(b) > 2);
-    $("btn-norte").style.opacity = g && !$("chk-rumbo").checked ? "0.55" : "1";
+    $("btn-norte").hidden = false;
+    $("btn-norte").setAttribute("aria-pressed", $("chk-rumbo").checked ? "true" : "false");
     $("btn-norte").firstElementChild.style.transform = "rotate(" + (-b) + "deg)";
   }
 
@@ -1626,11 +1635,9 @@ if (window.maplibregl) {
     mapa.on("moveend", alMover);
     mapa.on("rotate", actualizarNorte);
     $("btn-norte").addEventListener("click", function () {
-      if (estadoMapa === "guia") {
-        var c = $("chk-rumbo"); c.checked = !c.checked;
-        toast(c.checked ? "El mapa gira según tu rumbo." : "Mapa fijo con el norte arriba.", 2500);
-        if (!c.checked) mapa.norte();
-      } else mapa.norte();
+      var c = $("chk-rumbo"); window.__giro(!c.checked, true);
+      toast(c.checked ? "Giro del mapa: encendido. Gira según hacia dónde mires." : "Giro del mapa: apagado. Norte arriba.", 2500);
+      if (!c.checked) mapa.norte();
       actualizarNorte();
     });
     $("btn-3d").addEventListener("click", function () {
@@ -1748,8 +1755,10 @@ if (window.maplibregl) {
     mapa.on("dragstart", function () { usuarioMovio = true; });
     // Cualquier toque, rueda o gesto sobre el mapa cuenta como "estoy mirando": no se recentra solo.
     ["pointerdown", "touchstart", "wheel", "mousedown"].forEach(function (t) {
-      $("mapa").addEventListener(t, function () { usuarioMovio = true; }, { passive: true, capture: true });
+      $("mapa").addEventListener(t, function () { usuarioMovio = true; brujulaTocando = Date.now(); }, { passive: true, capture: true });
     });
+    window.addEventListener("deviceorientationabsolute", alBrujula, true);
+    window.addEventListener("deviceorientation", alBrujula, true);
     mapa.on("moveend", guardarVista);
     setEstado("idle");
     restaurarVista();
@@ -2339,7 +2348,7 @@ if (window.maplibregl) {
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 28, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 29, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2503,7 +2512,35 @@ if (window.maplibregl) {
   }
 
   var rumboYo = 0, llYo = null;
+  // ----- Brújula del teléfono: el mapa y la flecha giran cuando giras tú, estés quieto o no -----
+  var brujulaH = null, ultBrujula = 0, brujulaTocando = 0, velAct = 0, velT = 0, ultPosYo = null;
+  function rumboDeSensor(e) {
+    if (typeof e.webkitCompassHeading === "number") return e.webkitCompassHeading;
+    var a = e.alpha, b = e.beta, g = e.gamma;
+    if (a === null || b === null || g === null || a === undefined || b === undefined || g === undefined) return null;
+    var d = Math.PI / 180, ca = Math.cos(a * d), sa = Math.sin(a * d), cb = Math.cos(b * d), sb = Math.sin(b * d), cg = Math.cos(g * d), sg = Math.sin(g * d);
+    var este, norte, plano = cb * cg;
+    if (Math.abs(plano) > 0.7) { este = -sa * cb; norte = ca * cb; }                           // teléfono casi acostado: hacia donde apunta su parte de arriba
+    else { este = -(ca * sg + sa * sb * cg); norte = -(sa * sg - ca * sb * cg); }              // teléfono parado: hacia donde mira su parte de atrás
+    return (Math.atan2(este, norte) * 180 / Math.PI + 360) % 360;
+  }
+  function alBrujula(e) {
+    if (e.type === "deviceorientation" && !e.absolute && typeof e.webkitCompassHeading !== "number") return;   // sin norte real no sirve
+    var h = rumboDeSensor(e);
+    if (h === null || !isFinite(h)) return;
+    brujulaH = brujulaH === null ? h : (brujulaH + (((h - brujulaH + 540) % 360) - 180) * 0.3 + 360) % 360;
+    var t = Date.now(), cr = $("chk-rumbo");
+    if (t - ultBrujula < 120) return;
+    if (cr && !cr.checked) return;
+    if (t - brujulaTocando < 3000) return;                                  // lo estás tocando
+    if (navId !== null && t - velT < 3000 && velAct >= 4) return;           // rodando: manda el rumbo del GPS
+    if (Math.abs(((brujulaH - rumboYo + 540) % 360) - 180) < 3) return;
+    ultBrujula = t; rumboYo = brujulaH;
+    if (ultPosYo) mostrarYo({ coords: { latitude: ultPosYo.latitude, longitude: ultPosYo.longitude, accuracy: ultPosYo.accuracy, heading: rumboYo, speed: 2 } });
+    if (mapa && mapa.rotar) mapa.rotar(rumboYo);
+  }
   function mostrarYo(pos) {
+    ultPosYo = pos.coords;
     var ll = [pos.coords.latitude, pos.coords.longitude];
     var h = pos.coords.heading, v = pos.coords.speed;
     if (h !== null && h !== undefined && isFinite(h) && v > 1) rumboYo = h;
@@ -3641,7 +3678,7 @@ if (window.maplibregl) {
     mapa.camara(ll, zoomObj, $("chk-rumbo").checked ? rumboYo : 0, $("chk-3d").checked ? 55 : 0);
   }
 
-  var posAncla = null;
+  var posAncla = null, rumboSuave = null;
   function alPosicion(pos) {
     if (navId === null) { limpiarVigilancia(); return; }   // sin guía activa no se hace nada con el GPS
     var ahoraFix = Date.now(), llFix = [pos.coords.latitude, pos.coords.longitude];
@@ -3661,6 +3698,7 @@ if (window.maplibregl) {
       if (kmh < 1.5) kmh = 0;
     }
     if (kmh < 3) kmh = 0;   // por debajo de 3 km/h cuenta como detenido
+    velAct = kmh; velT = Date.now();
     if (kmh >= 6) {   // rumbo de marcha, para pedir rutas nuevas que arranquen en tu sentido
       var hd = pos.coords.heading;
       if (hd !== null && hd !== undefined && isFinite(hd)) { rumboAct = { h: hd, t: t }; rumboBase = ll; }
@@ -3684,6 +3722,13 @@ if (window.maplibregl) {
         posVista = { coords: { latitude: vista[0], longitude: vista[1], accuracy: pos.coords.accuracy, speed: pos.coords.speed, heading: pj.rumbo !== null ? pj.rumbo : pos.coords.heading } };
         if (pj.rumbo !== null) posVista.coords.speed = Math.max(2, pos.coords.speed || 0);
       }
+    }
+    // Rumbo real del GPS (suavizado): el mapa y la flecha giran con hacia dónde vas tú, no con la dirección de la ruta.
+    var hGps = pos.coords.heading;
+    if (kmh >= 4 && hGps !== null && hGps !== undefined && isFinite(hGps)) {
+      if (rumboSuave === null) rumboSuave = hGps;
+      else rumboSuave = (rumboSuave + (((hGps - rumboSuave + 540) % 360) - 180) * 0.5 + 360) % 360;
+      posVista = { coords: { latitude: posVista.coords.latitude, longitude: posVista.coords.longitude, accuracy: posVista.coords.accuracy, speed: Math.max(2, posVista.coords.speed || 0), heading: rumboSuave }, timestamp: pos.timestamp };
     }
     mostrarYo(posVista);
     if (acc0 && acc0 > 20 && kmh === 0) return;   // señal débil y quieto: no tocamos nada
@@ -3753,7 +3798,7 @@ if (window.maplibregl) {
     } catch (e) {}
     if (navSoltado) { $("chk-sigue").checked = true; navSoltado = false; $("btn-recentrar").classList.remove("suelto"); }
     navCentro = null; navEspera = 0; llego = false; fueraRuta = 0; ultRecalc = 0; zoomObj = 18; zoomVotos = 0;
-    recalcT = []; quietoCerca = 0; rumboAct = null; rumboBase = null;
+    recalcT = []; quietoCerca = 0; rumboAct = null; rumboBase = null; rumboSuave = null;
     ultFix = 0; ultFixLL = null; iniGuiaT = Date.now(); reinicios = 0;
     guia = { t0: Date.now(), dist: 0, ult: null }; rutaAlong = null; llegoT = 0; diagIniciar();
     ultAlerta = { tipo: "", tBip: 0, tVoz: 0 };
