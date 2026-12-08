@@ -815,7 +815,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 29 (mapa que gira, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
+    <p class="leyenda"><span id="version">Versión 30 (cámara estable, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -1254,7 +1254,7 @@ if (window.maplibregl) {
   P.getPitch = function () { return this._m.getPitch(); };
   P.inclinar = function (grados) { this._m.easeTo({ pitch: grados, duration: 600 }); };
   P.norte = function () { this._m.easeTo({ bearing: 0, duration: 500 }); };
-  P.fijarRumbo = function (b) { this._m.setBearing(b); };
+  P.rotar = function (b) { this._m.easeTo({ bearing: b, duration: 250, easing: function (x) { return x; }, essential: true }); };
   // Coloca la flecha en la parte baja de la zona libre del mapa (entre la tarjeta de arriba y el panel de abajo).
   P._offsetY = function () {
     try {
@@ -1269,7 +1269,7 @@ if (window.maplibregl) {
   };
   P.camara = function (ll, z, rumbo, inclinacion) {
     this._m.easeTo({
-      center: [ll[1], ll[0]], zoom: z - 1, pitch: inclinacion,   // el rumbo lo mueve aparte y de forma continua fijarRumbo()
+      center: [ll[1], ll[0]], zoom: z - 1, bearing: rumbo, pitch: inclinacion,
       offset: [0, this._offsetY()],
       duration: 900, easing: function (t) { return t; }, essential: true
     });
@@ -1757,7 +1757,6 @@ if (window.maplibregl) {
     ["pointerdown", "touchstart", "wheel", "mousedown"].forEach(function (t) {
       $("mapa").addEventListener(t, function () { usuarioMovio = true; brujulaTocando = Date.now(); }, { passive: true, capture: true });
     });
-    requestAnimationFrame(animarRumbo);
     window.addEventListener("deviceorientationabsolute", alBrujula, true);
     window.addEventListener("deviceorientation", alBrujula, true);
     mapa.on("moveend", guardarVista);
@@ -2349,7 +2348,7 @@ if (window.maplibregl) {
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 29, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 30, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2531,24 +2530,15 @@ if (window.maplibregl) {
     if (h === null || !isFinite(h)) return;
     brujulaH = brujulaH === null ? h : (brujulaH + (((h - brujulaH + 540) % 360) - 180) * 0.3 + 360) % 360;
     var t = Date.now(), cr = $("chk-rumbo");
+    if (t - ultBrujula < 120) return;
     if (cr && !cr.checked) return;
+    if (t - brujulaTocando < 3000) return;                                  // lo estás tocando
     if (navId !== null && t - velT < 3000 && velAct >= 4) return;           // rodando: manda el rumbo del GPS
-    rumboYo = brujulaH;                                                     // el bucle de cuadros se encarga de moverlo suave
-  }
-  // Movimiento continuo: cada cuadro acerca el rumbo mostrado al rumbo real (mapa y flecha con el mismo valor).
-  var rumboVis = null, ultAplicado = null, yoRotEl = null;
-  function animarRumbo() {
-    requestAnimationFrame(animarRumbo);
-    if (rumboVis === null) { rumboVis = rumboYo; ultAplicado = rumboYo; }
-    var d = ((rumboYo - rumboVis + 540) % 360) - 180;
-    if (Math.abs(d) < 0.2) return;   // décimas de grado no se ven: no gastar batería
-    var rodando = navId !== null && Date.now() - velT < 3000 && velAct >= 4;
-    rumboVis = (rumboVis + d * (rodando ? 0.07 : 0.2) + 360) % 360;
-    if (yoRotEl) yoRotEl.style.transform = "rotate(" + rumboVis.toFixed(1) + "deg)";
-    var cr = $("chk-rumbo");
-    if (mapa && mapa.fijarRumbo && cr && cr.checked && Date.now() - brujulaTocando > 3000 && Math.abs(((rumboVis - ultAplicado + 540) % 360) - 180) > 0.2) {
-      ultAplicado = rumboVis; mapa.fijarRumbo(rumboVis);
-    }
+    if (Math.abs(((brujulaH - rumboYo + 540) % 360) - 180) < 3) return;
+    ultBrujula = t; rumboYo = brujulaH;
+    if (navId !== null) return;   // en guía lo mueve el seguimiento de cada posición; órdenes extra de giro lo interrumpirían
+    if (ultPosYo) mostrarYo({ coords: { latitude: ultPosYo.latitude, longitude: ultPosYo.longitude, accuracy: ultPosYo.accuracy, heading: rumboYo, speed: 2 } });
+    if (mapa && mapa.rotar) mapa.rotar(rumboYo);
   }
   function mostrarYo(pos) {
     ultPosYo = pos.coords;
@@ -2571,8 +2561,6 @@ if (window.maplibregl) {
         })
       })
     ]).addTo(mapa);
-    yoRotEl = document.querySelector(".yo-rot");
-    if (yoRotEl && rumboVis !== null) yoRotEl.style.transform = "rotate(" + rumboVis.toFixed(1) + "deg)";
     return ll;
   }
 
@@ -2818,7 +2806,7 @@ if (window.maplibregl) {
   }
   function pintarModos() {
     var e = estadoActual;
-    $("ruta-modos").hidden = !!(e && e.estado === "no");
+    $("ruta-modos").hidden = true;   // la app elige sola; no hay que decidir el tipo de ruta
     Array.prototype.forEach.call(document.querySelectorAll("#ruta-modos .modo"), function (bt) {
       var m = bt.getAttribute("data-modo"), r = resumenModos[m];
       bt.setAttribute("aria-pressed", m === modoRuta ? "true" : "false");
@@ -3604,7 +3592,9 @@ if (window.maplibregl) {
 
     var dFin = metros(ll, rutaPts[rutaPts.length - 1]);
     // Llegada: cerca del final, o parado un rato cerca del destino. No depende de en qué giro vas.
-    if (kmh === 0 && dFin < 60 && pr.resto < 150) { if (!quietoCerca) quietoCerca = Date.now(); } else quietoCerca = 0;
+    // parado cerca del destino = llegaste, aunque la ruta (recalculada con vueltas por sentidos de calle) diga que faltan metros
+    var dDest = rutaDest ? metros(ll, rutaDest) : dFin;   // la ruta acaba en la calle, a veces 30-40 m antes del destino real
+    if (kmh === 0 && ((dFin < 60 && pr.resto < 150) || Math.min(dFin, dDest) < 45)) { if (!quietoCerca) quietoCerca = Date.now(); } else quietoCerca = 0;
     var quietoLlego = quietoCerca && Date.now() - quietoCerca >= 20000;
     if ((dFin < 30 && pr.resto < 80) || (pr.resto < 25 && pr.desvio < 40) || quietoLlego) {
       sigIdx = ult; m = rutaMan[ult];
@@ -3659,7 +3649,7 @@ if (window.maplibregl) {
     // Freno: si ya recalculó 2 veces en el último minuto, espera más y solo recalcula si te alejaste de verdad.
     recalcT = recalcT.filter(function (x) { return ahora - x < 90000; });
     var frenado = recalcT.length >= 2;   // ya recalculó dos veces seguidas: vas por tu camino
-    if (fueraRuta && ahora - fueraRuta >= 3000 && rutaDest && ahora - ultRecalc > (frenado ? 60000 : 8000)) {
+    if (fueraRuta && ahora - fueraRuta >= 3000 && rutaDest && ahora - ultRecalc > (frenado ? 60000 : 8000) && Math.min(metros(ll, rutaPts[rutaPts.length - 1]), rutaDest ? metros(ll, rutaDest) : 1e9) > 80) {   // a menos de 80 m del destino no se recalcula: daría una vuelta larga
       ultRecalc = ahora; recalcT.push(ahora);
       fueraRuta = 0;
       diagEv("recalculo", { desvio: Math.round(pr.desvio), along: Math.round(pr.along) });
@@ -3744,7 +3734,10 @@ if (window.maplibregl) {
       posVista = { coords: { latitude: posVista.coords.latitude, longitude: posVista.coords.longitude, accuracy: posVista.coords.accuracy, speed: Math.max(2, posVista.coords.speed || 0), heading: rumboSuave }, timestamp: pos.timestamp };
     }
     mostrarYo(posVista);
-    if (acc0 && acc0 > 20 && kmh === 0) return;   // señal débil y quieto: no tocamos nada
+    if (acc0 && acc0 > 20 && kmh === 0) {   // señal débil y quieto: no movemos nada, pero te decimos por qué
+      if (acc0 > 50) msgGuia("GPS impreciso (±" + Math.round(acc0) + " m). Sal a un sitio abierto para que tome señal.");
+      return;
+    }
     if ($("chk-sigue").checked) seguir(vista, kmh);
     if ((navCentro && metros(navCentro, ll) > 600) || (!navCentro && Date.now() >= navEspera)) cargarAlrededor(ll);
     evaluarVelocidad(ll, kmh, pos.coords.accuracy);
