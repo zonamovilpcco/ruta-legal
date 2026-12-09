@@ -815,7 +815,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 30 (cámara estable, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
+    <p class="leyenda"><span id="version">Versión 31 (voz en tú, cámara, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -1093,7 +1093,7 @@ if (window.maplibregl) {
         el.style.width = (ic.iconSize ? ic.iconSize[0] : 20) + "px";
         el.style.height = (ic.iconSize ? ic.iconSize[1] : 20) + "px";
         el.innerHTML = /yo-bici/.test(el.className) ? '<div class="yo-tilt">' + (ic.html || "") + "</div>" : (ic.html || "");
-        var mk = new ML.Marker({ element: el, rotation: o.rotation || 0, rotationAlignment: "map", pitchAlignment: "viewport" })
+        var mk = new ML.Marker({ element: el, rotation: o.rotation || 0, rotationAlignment: /yo-fijo/.test(el.className) ? "viewport" : "map", pitchAlignment: "viewport" })
           .setLngLat([it.ll[1], it.ll[0]]).addTo(self.m._m);
         self.marcas.push(mk);
       }
@@ -1254,7 +1254,7 @@ if (window.maplibregl) {
   P.getPitch = function () { return this._m.getPitch(); };
   P.inclinar = function (grados) { this._m.easeTo({ pitch: grados, duration: 600 }); };
   P.norte = function () { this._m.easeTo({ bearing: 0, duration: 500 }); };
-  P.rotar = function (b) { this._m.easeTo({ bearing: b, duration: 250, easing: function (x) { return x; }, essential: true }); };
+  P.fijarRumbo = function (b) { if (this._m.isMoving()) return false; this._m.setBearing(b); return true; };
   // Coloca la flecha en la parte baja de la zona libre del mapa (entre la tarjeta de arriba y el panel de abajo).
   P._offsetY = function () {
     try {
@@ -1513,16 +1513,33 @@ if (window.maplibregl) {
     22: "fork_straight", 23: "fork_right", 24: "fork_left", 25: "turn_straight", 26: "roundabout", 27: "roundabout" };
   function iconoGiro(tipo) { return svgGiro(TIPO_ICONO[tipo] || "turn_straight"); }
   // Frase hablada de cada maniobra, con "usted".
-  var VERBO = { 9: "gire levemente a la derecha", 10: "gire a la derecha", 11: "gire cerrado a la derecha", 14: "gire cerrado a la izquierda", 15: "gire a la izquierda", 16: "gire levemente a la izquierda",
-    12: "haga un cambio de sentido", 13: "haga un cambio de sentido", 17: "siga recto", 18: "tome la rampa a la derecha", 19: "tome la rampa a la izquierda", 20: "tome la salida a la derecha", 21: "tome la salida a la izquierda",
-    22: "siga recto", 23: "manténgase a la derecha", 24: "manténgase a la izquierda", 25: "incorpórese", 7: "siga recto", 8: "siga recto", 0: "siga recto" };
+  var VERBO = { 9: "gira levemente a la derecha", 10: "gira a la derecha", 11: "gira cerrado a la derecha", 14: "gira cerrado a la izquierda", 15: "gira a la izquierda", 16: "gira levemente a la izquierda",
+    12: "haz un cambio de sentido", 13: "haz un cambio de sentido", 17: "sigue recto", 18: "toma la rampa a la derecha", 19: "toma la rampa a la izquierda", 20: "toma la salida a la derecha", 21: "toma la salida a la izquierda",
+    22: "sigue recto", 23: "mantente a la derecha", 24: "mantente a la izquierda", 25: "incorpórate", 7: "sigue recto", 8: "sigue recto", 0: "sigue recto" };
+  // Las instrucciones llegan en "usted" desde el servicio de rutas: aquí pasan a tú, con la calle primero.
+  function tuteo(s) {
+    s = String(s || "");
+    s = s.replace(/^Vaya en bicicleta (hacia (?:el |la )?[^.]*?) por (.+?)\.?$/i, function (_, h, c) { return "Sigue por " + c + " " + h + "."; });
+    s = s.replace(/^Vaya en bicicleta /i, "Sigue ");
+    s = s.replace(/Ha llegado a (?:su|tu) destino/i, "Llegaste a tu destino");
+    [[/\bGire\b/g, "Gira"], [/\bgire\b/g, "gira"], [/\bSiga\b/g, "Sigue"], [/\bsiga\b/g, "sigue"], [/\bContinúe\b/g, "Continúa"], [/\bcontinúe\b/g, "continúa"],
+     [/\bTome\b/g, "Toma"], [/\btome\b/g, "toma"], [/\bManténgase\b/g, "Mantente"], [/\bmanténgase\b/g, "mantente"], [/\bMantenga\b/g, "Mantén"], [/\bmantenga\b/g, "mantén"],
+     [/\bHaga\b/g, "Haz"], [/\bhaga\b/g, "haz"], [/\bSalga\b/g, "Sal"], [/\bsalga\b/g, "sal"], [/\bIncorpórese\b/g, "Incorpórate"], [/\bincorpórese\b/g, "incorpórate"],
+     [/\bEntre en\b/g, "Entra en"], [/\bentre en\b/g, "entra en"], [/\bSu destino\b/g, "Tu destino"], [/\bsu destino\b/g, "tu destino"],
+     [/\bCamine\b/g, "Camina"], [/\bDiríjase\b/g, "Dirígete"], [/\bCruce (la|el)\b/g, "Cruza $1"]
+    ].forEach(function (r) { s = s.replace(r[0], r[1]); });
+    if (/^Gira\b/.test(s)) s = s.replace(/ hacia (?=[A-ZÁÉÍÓÚÑ0-9])/, " en ");
+    return s;
+  }
   function fraseGiro(m, ins) {
     var t = m.type, v = VERBO[t];
-    if (t === 26 || t === 27) { var n = /(\d+)/.exec(ins || ""); v = "entre a la rotonda" + (n ? " y tome la salida " + n[1] : ""); }
-    if (t === 4 || t === 5 || t === 6) return "llegará a su destino";
+    if (t === 26 || t === 27) { var n = /(\d+)/.exec(ins || ""); v = "entra a la rotonda" + (n ? " y toma la salida " + n[1] : ""); }
+    if (t === 4 || t === 5 || t === 6) return "llegarás a tu destino";
     if (!v) return minus1(ins);
     var c = /\s(por|hacia|sobre)\s+(.+?)\.?$/i.exec(ins || "");
-    return v + (c ? " " + c[1].toLowerCase() + " " + c[2] : "");
+    var prep = c ? c[1].toLowerCase() : "";
+    if (prep === "hacia" && /^gira/.test(v)) prep = "en";   // "gira a la derecha en Calle 35 Sur"
+    return v + (c ? " " + prep + " " + c[2] : "");
   }
 
   function toast(t, ms) {
@@ -1757,6 +1774,7 @@ if (window.maplibregl) {
     ["pointerdown", "touchstart", "wheel", "mousedown"].forEach(function (t) {
       $("mapa").addEventListener(t, function () { usuarioMovio = true; brujulaTocando = Date.now(); }, { passive: true, capture: true });
     });
+    requestAnimationFrame(animarRumbo);
     window.addEventListener("deviceorientationabsolute", alBrujula, true);
     window.addEventListener("deviceorientation", alBrujula, true);
     mapa.on("moveend", guardarVista);
@@ -2348,7 +2366,7 @@ if (window.maplibregl) {
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 30, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 31, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2530,15 +2548,35 @@ if (window.maplibregl) {
     if (h === null || !isFinite(h)) return;
     brujulaH = brujulaH === null ? h : (brujulaH + (((h - brujulaH + 540) % 360) - 180) * 0.3 + 360) % 360;
     var t = Date.now(), cr = $("chk-rumbo");
-    if (t - ultBrujula < 120) return;
     if (cr && !cr.checked) return;
-    if (t - brujulaTocando < 3000) return;                                  // lo estás tocando
     if (navId !== null && t - velT < 3000 && velAct >= 4) return;           // rodando: manda el rumbo del GPS
-    if (Math.abs(((brujulaH - rumboYo + 540) % 360) - 180) < 3) return;
-    ultBrujula = t; rumboYo = brujulaH;
-    if (navId !== null) return;   // en guía lo mueve el seguimiento de cada posición; órdenes extra de giro lo interrumpirían
-    if (ultPosYo) mostrarYo({ coords: { latitude: ultPosYo.latitude, longitude: ultPosYo.longitude, accuracy: ultPosYo.accuracy, heading: rumboYo, speed: 2 } });
-    if (mapa && mapa.rotar) mapa.rotar(rumboYo);
+    rumboYo = brujulaH;
+    // En guía lo mueve el seguimiento de cada posición (órdenes extra de giro lo interrumpirían).
+    // Sin guía: el bucle de cuadros gira el mapa suave; la flecha va fija arriba. En el mapa plano (sin giro) solo se gira la flecha.
+    if (navId === null && !(mapa && mapa.fijarRumbo) && ultPosYo && t - ultBrujula > 120) {
+      ultBrujula = t;
+      mostrarYo({ coords: { latitude: ultPosYo.latitude, longitude: ultPosYo.longitude, accuracy: ultPosYo.accuracy, heading: rumboYo, speed: 2 } });
+    }
+  }
+  // Giro suave del mapa sin guía: cada cuadro acerca el mapa al rumbo de la brújula. Solo si el mapa no se está moviendo por otra animación.
+  var rumboVis = null, ultAplicado = null;
+  function animarRumbo() {
+    requestAnimationFrame(animarRumbo);
+    if (navId !== null || !mapa || !mapa.fijarRumbo || brujulaH === null) return;
+    var cr = $("chk-rumbo");
+    if (!cr || !cr.checked || Date.now() - brujulaTocando < 3000) return;
+    if (rumboVis === null) { rumboVis = rumboYo; ultAplicado = null; }
+    var d = ((rumboYo - rumboVis + 540) % 360) - 180;
+    if (Math.abs(d) < 0.2 && ultAplicado !== null) return;
+    rumboVis = (rumboVis + d * 0.2 + 360) % 360;
+    if (ultAplicado === null || Math.abs(((rumboVis - ultAplicado + 540) % 360) - 180) > 0.2) {
+      if (mapa.fijarRumbo(rumboVis) !== false) ultAplicado = rumboVis;
+    }
+  }
+  // La flecha va fija hacia arriba cuando el mapa gira (guía, o brújula disponible); si no, apunta hacia donde vas con el norte arriba.
+  function flechaFija() {
+    var cr = $("chk-rumbo");
+    return !!(mapa && mapa.fijarRumbo && cr && cr.checked && (navId !== null || brujulaH !== null));
   }
   function mostrarYo(pos) {
     ultPosYo = pos.coords;
@@ -2554,9 +2592,9 @@ if (window.maplibregl) {
     capaYo = L.layerGroup([
       L.circle(ll, { radius: pos.coords.accuracy, weight: 1, fillOpacity: 0.1 }),
       L.marker(ll, {
-        interactive: false, keyboard: false, zIndexOffset: 1000, rotation: Math.round(rumboYo),
+        interactive: false, keyboard: false, zIndexOffset: 1000, rotation: flechaFija() ? 0 : Math.round(rumboYo),
         icon: L.divIcon({
-          className: "yo-bici", iconSize: [56, 56], iconAnchor: [28, 28],
+          className: "yo-bici" + (flechaFija() ? " yo-fijo" : ""), iconSize: [56, 56], iconAnchor: [28, 28],
           html: '<div class="yo-rot"><svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><path d="M32 5 L52 56 L32 46 L12 56 Z" fill="#1F6FEB" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><circle cx="32" cy="36" r="9" fill="#FFC83D"/><path d="M34.5 28 L28 38 H32.5 L30.5 45 L37 35 H32.5 Z" fill="#0F1A2B"/></svg></div>'
         })
       })
@@ -2844,7 +2882,7 @@ if (window.maplibregl) {
           var sp = decodificar(lg.shape), off = pts.length ? pts.length - 1 : 0;
           pts = pts.concat(pts.length ? sp.slice(1) : sp);
           (lg.maneuvers || []).forEach(function (m) {
-            var c = { instruction: m.instruction, begin_shape_index: m.begin_shape_index + off, type: m.type };
+            var c = { instruction: tuteo(m.instruction), begin_shape_index: m.begin_shape_index + off, type: m.type };
             if (li < trip.legs.length - 1 && /^(4|5|6)$/.test(String(m.type))) c.instruction = "Llegaste a la parada " + (li + 1) + ".";
             man.push(c);
           });
@@ -3570,7 +3608,7 @@ if (window.maplibregl) {
       if (metros(ll, sp) > 200 && rutaDest) {
         paradas.unshift(sp); ultRecalc = Date.now();
         toast("Primero vas hasta tu punto de salida y de ahí sigue la ruta.", 5000);
-        if ($("chk-voz").checked) hablar("Primero vaya al punto de salida.");
+        if ($("chk-voz").checked) hablar("Primero ve al punto de salida.");
         trazar(ll, rutaDest, true);
         return;
       }
@@ -3603,7 +3641,7 @@ if (window.maplibregl) {
       $("turn-ins").textContent = "Has llegado a tu destino.";
       if (!llego) {
         llegoT = Date.now(); diagEv("llegada", {});
-        if ($("chk-voz").checked) hablar("Llegó a su destino.", true);
+        if ($("chk-voz").checked) hablar("Llegaste a tu destino.", true);
       }
       llego = true;
       // La guía se cierra sola unos segundos después de llegar.
@@ -3635,7 +3673,7 @@ if (window.maplibregl) {
       // Tramo largo: avisa cuánto falta antes del próximo giro.
       if (d >= 250 && largoMan !== sigIdx) {
         largoMan = sigIdx;
-        if ($("chk-voz").checked) hablar("Siga " + decirMetros(d) + (esMeta ? " hasta su destino." : " y luego " + frase + "."));
+        if ($("chk-voz").checked) hablar("Sigue " + decirMetros(d) + (esMeta ? " hasta tu destino." : " y luego " + frase + "."));
       }
     }
 
