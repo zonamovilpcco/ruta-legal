@@ -571,6 +571,24 @@
   @media (prefers-reduced-motion: no-preference) {
     .speed .num { transition: color 0.2s; }
   }
+
+  /* ===== v32: interfaz compacta (referencia: fichas de lugar de Google Maps / Organic Maps: botones de ~36 px en una fila) ===== */
+  .sheet { border-radius: 18px; padding: 10px 12px 12px; gap: 8px; }
+  .sheet h3 { font-size: 1.05rem; }
+  .sheet .sub { font-size: 0.8rem; }
+  .sheet-head .icon-btn { width: 32px; height: 32px; margin: -4px -6px 0 0; }
+  .sheet-head .icon-btn svg { width: 18px; height: 18px; }
+  .actions { gap: 6px; flex-wrap: nowrap; }
+  .actions .btn { flex: 1 1 auto; white-space: nowrap; min-height: 36px; padding: 0 10px; font-size: 0.82rem; font-weight: 600; border-radius: 18px; border-width: 1.5px; display: inline-flex; align-items: center; justify-content: center; }
+  .actions .btn:first-child { flex: 1.1 1 auto; }
+  .actions .btn.guardar { flex: none; width: 36px; padding: 0; font-size: 1.05rem; }
+  .btn.big { min-height: 44px; padding: 10px; font-size: 0.95rem; border-radius: 22px; }
+  .fab { width: 42px; height: 42px; }
+  .fab svg { width: 20px; height: 20px; }
+  .btn-recentrar { width: 44px; height: 44px; }
+  .btn-recentrar svg { width: 21px; height: 21px; }
+  .icon-btn { width: 38px; height: 38px; }
+  .fabs { gap: 8px; }
 </style>
 </head>
 <body>
@@ -778,7 +796,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 31 (voz en tú, cámara)</span></p>
+    <p class="leyenda"><span id="version">Versión 32 (interfaz compacta)</span></p>
   </div>
 
   <div class="ov ov-bottom">
@@ -807,9 +825,9 @@
         </button>
       </div>
       <div class="actions">
-        <button class="btn" id="btn-ir" type="button">Trazar ruta hasta aquí</button>
+        <button class="btn" id="btn-ir" type="button">Ir aquí</button>
         <button class="btn sec" id="btn-salir-aqui" type="button">Salir de aquí</button>
-        <button class="btn sec" id="btn-parada" type="button">Añadir parada</button>
+        <button class="btn sec" id="btn-parada" type="button">Parada</button>
         <button class="btn sec guardar" id="btn-guardar" type="button" aria-label="Guardar sitio">☆</button>
       </div>
     </section>
@@ -1922,7 +1940,7 @@
   function diagIniciar() {
     diag = null;
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 31, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 32, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
