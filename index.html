@@ -597,6 +597,51 @@
   .btn-recentrar svg { width: 21px; height: 21px; }
   .icon-btn { width: 38px; height: 38px; }
   .fabs { gap: 8px; }
+
+  /* ===== v33: llegada con check animado (también en la ventana flotante) ===== */
+  .chk-wrap { position: relative; width: 72px; height: 72px; margin: 0 auto 8px; color: #1E9E5A; }
+  .chk-wrap svg { position: relative; display: block; fill: none; stroke: currentColor; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+  .chk-c { stroke-dasharray: 176; stroke-dashoffset: 176; }
+  .chk-v { stroke-dasharray: 40; stroke-dashoffset: 40; }
+  .chk-onda { position: absolute; inset: 8px; border-radius: 50%; border: 3px solid currentColor; opacity: 0; }
+  .resumen-card .resumen-t, .resumen-card .resumen-d { text-align: center; }
+  .resumen-mini { display: none; margin: 0; }
+  @media (prefers-reduced-motion: no-preference) {
+    .chk-c { animation: chk-dibuja .55s ease-out .1s forwards; }
+    .chk-v { animation: chk-dibuja .35s ease-out .6s forwards; }
+    .chk-wrap svg { animation: chk-rebota .4s ease-out .9s; }
+    .chk-onda { animation: chk-onda 1.6s ease-out .9s infinite; }
+    .chk-onda.o2 { animation-delay: 1.7s; }
+    .resumen:not([hidden]) .resumen-card { animation: chk-sube .35s ease-out; }
+  }
+  @media (prefers-reduced-motion: reduce) { .chk-c, .chk-v { stroke-dashoffset: 0; } }
+  @keyframes chk-dibuja { to { stroke-dashoffset: 0; } }
+  @keyframes chk-rebota { 0% { transform: scale(1); } 50% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  @keyframes chk-onda { 0% { transform: scale(.8); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
+  @keyframes chk-sube { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+  body.pip .resumen { background: #138A4B; align-items: center; padding: 6px; }
+  body.pip .resumen-card { background: transparent; color: #fff; box-shadow: none; padding: 0; max-width: none; }
+  body.pip .chk-wrap { width: 54px; height: 54px; margin-bottom: 2px; color: #fff; }
+  body.pip .resumen-t { font-size: 1.15rem; color: #fff; }
+  body.pip .resumen-d { margin: 0 0 2px; color: rgba(255,255,255,.9); font-size: .8rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  body.pip .resumen-mini { display: block; text-align: center; font-size: .78rem; font-weight: 700; color: #fff; }
+  body.pip .resumen-g, body.pip #btn-cerrar-resumen { display: none; }
+
+  /* ===== v34: marca de destino ===== */
+  .pin-dest { position: relative; }
+  .pin-dest .pd-cuerpo { position: absolute; inset: 0; filter: drop-shadow(0 3px 3px rgba(15,26,43,.35)); transform-origin: 50% 100%; }
+  .pin-dest .pd-onda { position: absolute; left: 5px; bottom: -14px; width: 38px; height: 38px; border-radius: 50%; border: 3px solid #1F6FEB; opacity: 0; transform: scaleY(.45); }
+  @media (prefers-reduced-motion: no-preference) {
+    .pin-dest .pd-cuerpo { animation: pd-cae .55s cubic-bezier(.3,1.5,.5,1); }
+    .pin-dest .pd-onda { animation: pd-onda 2.4s ease-out .5s infinite; }
+  }
+  @keyframes pd-cae { 0% { transform: translateY(-40px) scale(.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
+  @keyframes pd-onda { 0% { transform: scale(.5, .22); opacity: .6; } 100% { transform: scale(1.8, .8); opacity: 0; } }
+
+  /* ===== v34: atajos Casa/Trabajo y selector al guardar ===== */
+  .guardar-op { margin-top: 2px; }
+  .guardar-op .btn { flex: 1 1 0; }
+  .results .atajo .t { font-weight: 700; }
 </style>
 </head>
 <body>
@@ -830,10 +875,10 @@
     <button type="button" class="capa-op" id="btn-borrar-viajes" hidden>Borrar lista de viajes</button>
     <p class="grupo" style="margin-top:10px">Diagnóstico</p>
     <label class="sw" for="chk-diag"><span>Grabar diagnóstico<small>Guarda en el teléfono el recorrido de la guía</small></span><input id="chk-diag" type="checkbox" checked></label>
-    <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte el recorrido de la última guía</small></button>
+    <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte tus últimos 5 recorridos</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 32 (interfaz compacta, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
+    <p class="leyenda"><span id="version">Versión 34 (casa, trabajo, destino, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -869,6 +914,11 @@
         <button class="btn sec" id="btn-salir-aqui" type="button">Salir de aquí</button>
         <button class="btn sec" id="btn-parada" type="button">Parada</button>
         <button class="btn sec guardar" id="btn-guardar" type="button" aria-label="Guardar sitio">☆</button>
+      </div>
+      <div class="actions guardar-op" id="guardar-op" hidden>
+        <button class="btn sec" type="button" data-tipo="casa">Casa</button>
+        <button class="btn sec" type="button" data-tipo="trabajo">Trabajo</button>
+        <button class="btn sec" type="button" data-tipo="otro">Otro…</button>
       </div>
     </section>
 
@@ -1111,7 +1161,7 @@ if (window.maplibregl) {
         el.style.width = (ic.iconSize ? ic.iconSize[0] : 20) + "px";
         el.style.height = (ic.iconSize ? ic.iconSize[1] : 20) + "px";
         el.innerHTML = /yo-bici/.test(el.className) ? '<div class="yo-tilt">' + (ic.html || "") + "</div>" : (ic.html || "");
-        var mk = new ML.Marker({ element: el, rotation: o.rotation || 0, rotationAlignment: /yo-fijo/.test(el.className) ? "viewport" : "map", pitchAlignment: "viewport" })
+        var mk = new ML.Marker({ element: el, rotation: o.rotation || 0, rotationAlignment: /yo-fijo/.test(el.className) ? "viewport" : "map", pitchAlignment: "viewport", anchor: /pin-dest/.test(el.className) ? "bottom" : "center" })
           .setLngLat([it.ll[1], it.ll[0]]).addTo(self.m._m);
         self.marcas.push(mk);
       }
@@ -1313,8 +1363,13 @@ if (window.maplibregl) {
 </script>
 <div class="resumen" id="resumen-viaje" role="dialog" aria-label="Resumen del viaje" hidden>
   <div class="resumen-card">
+    <div class="chk-wrap" aria-hidden="true">
+      <span class="chk-onda"></span><span class="chk-onda o2"></span>
+      <svg viewBox="0 0 72 72" width="100%" height="100%"><circle class="chk-c" cx="36" cy="36" r="28"/><path class="chk-v" d="M24 37 L33 46 L49 27"/></svg>
+    </div>
     <p class="resumen-t">Llegaste</p>
     <p class="resumen-d" id="rv-dest"></p>
+    <p class="resumen-mini" id="rv-mini"></p>
     <dl class="resumen-g">
       <div><dt>Distancia</dt><dd id="rv-km"></dd></div>
       <div><dt>Tiempo</dt><dd id="rv-min"></dd></div>
@@ -1608,7 +1663,13 @@ if (window.maplibregl) {
       m.bindTooltip("Parada " + (i + 1));
       capaLugar.addLayer(m);
     });
-    if (dest) pin(dest, "#d93025", "Destino");
+    if (dest) {
+      // v34: destino = pin azul con bandera de cuadros y un anillo que late despacio (quieto si desactivas animaciones).
+      var svg = '<svg viewBox="0 0 48 60" width="48" height="60" aria-hidden="true"><path d="M24 2C13 2 6 10 6 20c0 13 18 36 18 36s18-23 18-36C42 10 35 2 24 2z" fill="#1F6FEB" stroke="#fff" stroke-width="3"/><rect x="13" y="10" width="22" height="16" rx="2" fill="#fff"/><g fill="#0F1A2B"><rect x="13" y="10" width="5.5" height="5.3"/><rect x="24" y="10" width="5.5" height="5.3"/><rect x="18.5" y="15.3" width="5.5" height="5.3"/><rect x="29.5" y="15.3" width="5.5" height="5.3"/><rect x="13" y="20.6" width="5.5" height="5.4"/><rect x="24" y="20.6" width="5.5" height="5.4"/></g></svg>';
+      capaLugar.addLayer(L.marker(dest, { interactive: false, keyboard: false, zIndexOffset: 500,
+        icon: L.divIcon({ className: "pin-dest", iconSize: [48, 60], iconAnchor: [24, 58],
+          html: '<span class="pd-onda"></span><span class="pd-cuerpo">' + svg + '</span>' }) }));
+    }
   }
 
   var cajonTimer = null;
@@ -1748,6 +1809,7 @@ if (window.maplibregl) {
       cajon(d.vel < -0.35 ? true : (d.vel > 0.35 ? false : d.px < d.cw / 2));
     }, { passive: true });
     $("btn-ir").addEventListener("click", comoLlegar);
+    $("guardar-op").addEventListener("click", function (e) { var b = e.target.closest("button[data-tipo]"); if (b && lugar) guardarSitio(b.getAttribute("data-tipo")); });
     $("btn-salir-aqui").addEventListener("click", function () {
       if (!lugar) return;
       origen = lugar.ll;
@@ -1827,7 +1889,7 @@ if (window.maplibregl) {
     $("lugar-nombre").textContent = lugar.nombre;
     $("lugar-sub").textContent = sub || (ll[0].toFixed(5) + ", " + ll[1].toFixed(5));
     $("btn-salir-aqui").textContent = origen ? "Cambiar salida" : "Salir de aquí";
-    pintarGuardar();
+    pintarGuardar(); $("guardar-op").hidden = true;
     capaRuta.clearLayers();
     rutaPts = []; rutaMan = []; rutaDest = null; idRuta++;
     setEstado("lugar");
@@ -1851,36 +1913,68 @@ if (window.maplibregl) {
     $("btn-guardar").textContent = g ? "★" : "☆";
     $("btn-guardar").setAttribute("aria-label", g ? "Quitar de sitios guardados" : "Guardar sitio");
   }
+  function guardarSitio(tipo) {
+    var a = leerSitios(), n = lugar.nombre;
+    if (tipo === "otro") {
+      try { var r = window.prompt("Nombre para este sitio", lugar.nombre); if (r === null) return; if (r.trim()) n = r.trim(); } catch (e) {}
+    } else {
+      n = tipo === "casa" ? "Casa" : "Trabajo";
+      a = a.filter(function (x) { return x.tipo !== tipo; });   // solo una casa y un trabajo
+    }
+    var it = { n: n, lat: lugar.ll[0], lon: lugar.ll[1], u: 0 }; if (tipo !== "otro") it.tipo = tipo;
+    a.unshift(it);
+    escribirSitios(a); pintarGuardar();
+    $("guardar-op").hidden = true;
+    toast(tipo === "casa" ? "Casa guardada." : tipo === "trabajo" ? "Trabajo guardado." : "Sitio guardado.", 2500);
+  }
   function alGuardar() {
     if (!lugar) return;
     var a = leerSitios(), i = indiceSitio(lugar.ll);
-    if (i >= 0) { a.splice(i, 1); }
-    else {
-      var n = lugar.nombre;
-      try { var r = window.prompt("Nombre para este sitio", lugar.nombre); if (r === null) return; if (r.trim()) n = r.trim(); } catch (e) {}
-      a.unshift({ n: n, lat: lugar.ll[0], lon: lugar.ll[1] });
-    }
+    if (i >= 0) { a.splice(i, 1); escribirSitios(a); pintarGuardar(); $("guardar-op").hidden = true; toast("Sitio quitado.", 2500); return; }
+    if (asignarTipo) { var t = asignarTipo; asignarTipo = null; guardarSitio(t); return; }   // vienes de "Poner casa/trabajo"
+    $("guardar-op").hidden = !$("guardar-op").hidden;
+  }
+  var asignarTipo = null;
+  function irASitio(it) {
+    var a = leerSitios(); for (var k = 0; k < a.length; k++) if (a[k].lat === it.lat && a[k].lon === it.lon) { a[k].u = (a[k].u || 0) + 1; break; }
     escribirSitios(a);
-    pintarGuardar();
-    toast(i >= 0 ? "Sitio quitado." : "Sitio guardado.", 2500);
+    var ll = [it.lat, it.lon]; mapa.setView(ll, 17); seleccionarLugar(ll, it.n, "Sitio guardado");
   }
   function mostrarSitios() {
     var a = leerSitios(), ul = $("resultados");
-    if (!a.length) return;
     ul.innerHTML = "";
-    a.forEach(function (it, idx) {
+    // Atajos fijos: Casa y Trabajo (un toque traza la ruta; mantener pulsado para cambiarlos).
+    ["casa", "trabajo"].forEach(function (tipo) {
+      var it = null; a.forEach(function (x) { if (x.tipo === tipo) it = x; });
+      var nom = tipo === "casa" ? "Casa" : "Trabajo";
+      var li = document.createElement("li"); li.className = "fila atajo";
+      var b = document.createElement("button"); b.type = "button";
+      var t = document.createElement("span"); t.className = "t"; t.textContent = (tipo === "casa" ? "⌂ " : "▣ ") + (it ? nom : "Poner " + nom.toLowerCase());
+      var sp = document.createElement("span"); sp.className = "s"; sp.textContent = it ? "Un toque para ir · mantén pulsado para cambiar" : "Busca la dirección o toca el mapa y pulsa ☆";
+      b.appendChild(t); b.appendChild(sp); b.style.flex = "1"; b.style.minWidth = "0";
+      var largo = null, fueLargo = false;
+      function cambiar() { fueLargo = true; ul.hidden = true; $("q").blur(); asignarTipo = tipo; toast("Busca o toca el punto de tu " + nom.toLowerCase() + " y pulsa ☆.", 5000); }
+      b.addEventListener("touchstart", function () { fueLargo = false; if (it) largo = setTimeout(cambiar, 700); }, { passive: true });
+      ["touchend", "touchmove", "touchcancel"].forEach(function (ev) { b.addEventListener(ev, function () { clearTimeout(largo); }, { passive: true }); });
+      b.addEventListener("click", function () {
+        if (fueLargo) { fueLargo = false; return; }
+        ul.hidden = true; $("q").blur();
+        if (!it) { asignarTipo = tipo; toast("Busca o toca el punto de tu " + nom.toLowerCase() + " y pulsa ☆.", 5000); return; }
+        irASitio(it); setTimeout(function () { try { comoLlegar(); } catch (e) {} }, 50);
+      });
+      li.appendChild(b); ul.appendChild(li);
+    });
+    var otros = a.filter(function (x) { return !x.tipo; }).sort(function (p, q) { return (q.u || 0) - (p.u || 0); });
+    otros.forEach(function (it) {
       var li = document.createElement("li"); li.className = "fila";
       var b = document.createElement("button"); b.type = "button";
       var t = document.createElement("span"); t.className = "t"; t.textContent = "★ " + it.n;
       var sp = document.createElement("span"); sp.className = "s"; sp.textContent = "Sitio guardado";
       b.appendChild(t); b.appendChild(sp);
       b.style.flex = "1"; b.style.minWidth = "0";
-      b.addEventListener("click", function () {
-        ul.hidden = true; $("q").blur();
-        var ll = [it.lat, it.lon]; mapa.setView(ll, 17); seleccionarLugar(ll, it.n, "Sitio guardado");
-      });
+      b.addEventListener("click", function () { ul.hidden = true; $("q").blur(); irASitio(it); });
       var d = document.createElement("button"); d.type = "button"; d.className = "del"; d.textContent = "✕"; d.setAttribute("aria-label", "Borrar " + it.n);
-      d.addEventListener("click", function () { var x = leerSitios(); x.splice(idx, 1); escribirSitios(x); if (x.length) mostrarSitios(); else ul.hidden = true; });
+      d.addEventListener("click", function () { var x = leerSitios().filter(function (y) { return !(y.lat === it.lat && y.lon === it.lon && y.n === it.n); }); escribirSitios(x); mostrarSitios(); });
       li.appendChild(b); li.appendChild(d); ul.appendChild(li);
     });
     ul.hidden = false;
@@ -2381,10 +2475,23 @@ if (window.maplibregl) {
   var DIAG_KEY = "ruta-diag", DIAG_ON = "ruta-legal-diag-on", diag = null;
   function diagActivo() { var c = $("chk-diag"); return !c || c.checked; }
   function r5(x) { return Math.round(x * 1e5) / 1e5; }
+  // v34: el diagnóstico del viaje anterior se archiva al empezar uno nuevo (quedan los últimos 5 en total).
+  var DIAG_HIST = "ruta-diag-hist";
+  function diagHist() { try { var a = JSON.parse(localStorage.getItem(DIAG_HIST) || "[]"); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+  function diagArchivar() {
+    try {
+      var txt = localStorage.getItem(DIAG_KEY); if (!txt) return;
+      var d = JSON.parse(txt); if (!d || !d.fixes || d.fixes.length < 20) return;
+      var h = diagHist(); h.push(d); h = h.slice(-4);
+      while (h.length) { try { localStorage.setItem(DIAG_HIST, JSON.stringify(h)); break; } catch (e) { h.shift(); } }
+      localStorage.removeItem(DIAG_KEY);
+    } catch (e) {}
+  }
   function diagIniciar() {
     diag = null;
+    diagArchivar();
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 32, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 34, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2436,9 +2543,11 @@ if (window.maplibregl) {
   }
   function diagCompartir() {
     diagGuardar();
-    var txt = null; try { txt = localStorage.getItem(DIAG_KEY); } catch (e) {}
-    if (!txt) { toast("Todavía no hay diagnóstico. Haz una guía con la grabación activada.", 4500); return; }
-    compartirTexto("ruta-legal-diagnostico-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + ".json", txt, "Diagnóstico de Ruta Legal");
+    var txt = null, cur = null; try { txt = localStorage.getItem(DIAG_KEY); if (txt) cur = JSON.parse(txt); } catch (e) {}
+    var viajes = diagHist(); if (cur) viajes.push(cur);
+    if (!viajes.length) { toast("Todavía no hay diagnóstico. Haz una guía con la grabación activada.", 4500); return; }
+    var salida = viajes.length === 1 ? JSON.stringify(viajes[0]) : JSON.stringify({ app: "ruta-legal-diag-varios", v: 34, viajes: viajes });
+    compartirTexto("ruta-legal-diagnostico-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + (viajes.length > 1 ? "-" + viajes.length + "-viajes" : "") + ".json", salida, "Diagnóstico de Ruta Legal");
   }
 
   // ----- Resumen y lista de viajes -----
@@ -2455,6 +2564,7 @@ if (window.maplibregl) {
   function mostrarResumen(v) {
     $("rv-dest").textContent = v.dest + (v.manual ? " (terminado a mano)" : "");
     $("rv-km").textContent = kmTxt(v.km) + " km";
+    $("rv-mini").textContent = kmTxt(v.km) + " km · " + v.min + " min";
     $("rv-min").textContent = v.min + " min";
     var ini = v.t - v.min * 60000;
     $("rv-hora").textContent = hh(ini) + " → " + hh(v.t);
@@ -3597,6 +3707,7 @@ if (window.maplibregl) {
     var viaje = { t: Date.now(), dest: (lugar && lugar.nombre) || "Destino", km: +km.toFixed(2), min: min };
     detenerGuia(); borrarRuta();
     guardarViaje(viaje); mostrarResumen(viaje);
+    try { if (navigator.vibrate) navigator.vibrate([160, 90, 160, 90, 320]); } catch (e) {}
   }
 
   // Terminar a mano: si ya recorriste algo, el viaje también queda guardado.
@@ -3667,7 +3778,7 @@ if (window.maplibregl) {
       return;
     }
     llego = false;
-    var siguiendo = recalcT.length >= 2 && pr.desvio > Math.max(25, Math.min(45, (acc || 10) * 1.5));   // vas por tu camino
+    var siguiendo = recalcT.length >= 2 && pr.desvio > Math.max(35, Math.min(60, (acc || 10) * 2));   // vas por tu camino
     if (siguiendo) {
       $("turn-ico").innerHTML = iconoGiro(1);
       $("turn-dist").textContent = textoDistancia(dFin);
@@ -3698,14 +3809,16 @@ if (window.maplibregl) {
     if (paradas.length && metros(ll, paradas[0]) < 35) { paradas.shift(); toast("Parada alcanzada.", 3000); dibujarMarcadores(); }
 
     // Si te sales de la ruta (más de ~25-45 m según la precisión del GPS) por 3 segundos yendo en movimiento, recalcula.
-    var umbral = Math.max(25, Math.min(45, (acc || 10) * 1.5)), ahora = Date.now();
+    var umbral = Math.max(35, Math.min(60, (acc || 10) * 2)), ahora = Date.now();
     if (acc && acc > 50) { /* señal muy mala: no decidimos nada */ }
     else if (pr.desvio > umbral && kmh >= 4) { if (!fueraRuta) { fueraRuta = ahora; diagEv("fuera", { desvio: Math.round(pr.desvio) }); } }
     else if (pr.desvio <= umbral) fueraRuta = 0;
     // Freno: si ya recalculó 2 veces en el último minuto, espera más y solo recalcula si te alejaste de verdad.
-    recalcT = recalcT.filter(function (x) { return ahora - x < 90000; });
-    var frenado = recalcT.length >= 2;   // ya recalculó dos veces seguidas: vas por tu camino
-    if (fueraRuta && ahora - fueraRuta >= 3000 && rutaDest && ahora - ultRecalc > (frenado ? 60000 : 8000) && Math.min(metros(ll, rutaPts[rutaPts.length - 1]), rutaDest ? metros(ll, rutaDest) : 1e9) > 80) {   // a menos de 80 m del destino no se recalcula: daría una vuelta larga
+    // v34: cada recalculo que no te "agarra" frena más al siguiente (45 s, luego 120 s y solo si te alejaste >100 m).
+    recalcT = recalcT.filter(function (x) { return ahora - x < 180000; });
+    var nRec = recalcT.length, espera = nRec === 0 ? 8000 : (nRec === 1 ? 45000 : 120000);
+    if (nRec >= 2 && pr.desvio < Math.max(umbral, 100)) fueraRuta = 0;
+    if (fueraRuta && ahora - fueraRuta >= 5000 && rutaDest && ahora - ultRecalc > espera && Math.min(metros(ll, rutaPts[rutaPts.length - 1]), rutaDest ? metros(ll, rutaDest) : 1e9) > 80) {   // a menos de 80 m del destino no se recalcula: daría una vuelta larga
       ultRecalc = ahora; recalcT.push(ahora);
       fueraRuta = 0;
       diagEv("recalculo", { desvio: Math.round(pr.desvio), along: Math.round(pr.along) });
