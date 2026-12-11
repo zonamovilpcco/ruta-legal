@@ -634,6 +634,20 @@
   .guardar-op { margin-top: 2px; }
   .guardar-op .btn { flex: 1 1 0; }
   .results .atajo .t { font-weight: 700; }
+
+  /* ===== v36: tarjeta de giro con la calle en grande ===== */
+  .guia-calle { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+  .guia-calle .gc-main { font-size: 1.4rem; line-height: 1.12; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .guia-calle .gc-sub { font-size: .88rem; font-weight: 600; color: var(--muted); font-family: inherit; }
+  body.pip .guia-calle .gc-main { font-size: .85rem; }
+  body.pip .guia-calle .gc-sub { font-size: .7rem; color: rgba(255,255,255,.8); }
+
+  /* ===== v36: fila de la ruta (Iniciar + Pasos) compacta ===== */
+  .fila-ruta { gap: 6px; flex-wrap: nowrap; }
+  .fila-ruta .btn { min-height: 40px; border-radius: 20px; font-size: .95rem; padding: 0 14px; }
+  .fila-ruta #btn-iniciar { flex: 1.6 1 0; font-weight: 700; }
+  .fila-ruta #btn-pasos { flex: 1 1 0; }
+  #ruta-pasos > summary { display: none; }
 </style>
 </head>
 <body>
@@ -842,7 +856,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte tus últimos 5 recorridos</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 35.2 (velocidad con mala señal)</span></p>
+    <p class="leyenda"><span id="version">Versión 36 (tarjeta de giro, búsqueda)</span></p>
   </div>
 
   <div class="ov ov-bottom">
@@ -901,7 +915,10 @@
         <button type="button" class="modo" data-modo="ciclorruta" aria-pressed="false"><b>Ciclorruta</b><span>—</span></button>
       </div>
       <p class="sub" id="ruta-paradas" hidden></p>
-      <button class="btn" id="btn-iniciar" type="button">Iniciar</button>
+      <div class="actions fila-ruta">
+        <button class="btn" id="btn-iniciar" type="button">Iniciar</button>
+        <button class="btn sec" id="btn-pasos" type="button" aria-expanded="false">Pasos</button>
+      </div>
       <details id="ruta-pasos">
         <summary>Indicaciones paso a paso</summary>
         <ol id="ruta-lista"></ol>
@@ -1185,12 +1202,18 @@
     if (/^Gira\b/.test(s)) s = s.replace(/ hacia (?=[A-ZÁÉÍÓÚÑ0-9])/, " en ");
     return s;
   }
+  // Tarjeta de giro: la calle en grande y la maniobra debajo.
+  function setGiro(principal, sub) {
+    var el = $("turn-ins"); el.textContent = "";
+    var a = document.createElement("span"); a.className = "gc-main"; a.textContent = principal; el.appendChild(a);
+    if (sub) { var b = document.createElement("span"); b.className = "gc-sub"; b.textContent = sub; el.appendChild(b); }
+  }
   function fraseGiro(m, ins) {
     var t = m.type, v = VERBO[t];
     if (t === 26 || t === 27) { var n = /(\d+)/.exec(ins || ""); v = "entra a la rotonda" + (n ? " y toma la salida " + n[1] : ""); }
     if (t === 4 || t === 5 || t === 6) return "llegarás a tu destino";
     if (!v) return minus1(ins);
-    var c = /\s(por|hacia|sobre)\s+(.+?)\.?$/i.exec(ins || "");
+    var c = /\sen direcci[oó]n a\s+(.+?)\.?$/i.exec(ins || ""); if (c) c = [c[0], "hacia", c[1]]; else c = /\s(por|hacia|sobre)\s+(.+?)\.?$/i.exec(ins || "");
     var prep = c ? c[1].toLowerCase() : "";
     if (prep === "hacia" && /^gira/.test(v)) prep = "en";   // "gira a la derecha en Calle 35 Sur"
     return v + (c ? " " + prep + " " + c[2] : "");
@@ -1398,6 +1421,12 @@
       }, { passive: true });
     })();
     $("btn-iniciar").addEventListener("click", iniciarGuia);
+    $("btn-pasos").addEventListener("click", function () {
+      $("ruta-manija").click();
+      var ab = $("card-ruta").classList.contains("abierta");
+      this.setAttribute("aria-expanded", ab ? "true" : "false"); this.textContent = ab ? "Ocultar" : "Pasos";
+      if (ab) $("ruta-pasos").open = true;
+    });
     Array.prototype.forEach.call(document.querySelectorAll("#ruta-modos .modo"), function (bt) {
       bt.addEventListener("click", function () {
         var m = bt.getAttribute("data-modo");
@@ -1585,9 +1614,11 @@
   var BQ = (function () {
     function sinTildes(s) { return String(s == null ? "" : s).normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
     // ---------- 1. Parser ----------
-    var INTERNOS = { torre: "Torre", apartamento: "Apto", apto: "Apto", apt: "Apto", ap: "Apto", interior: "Int", int: "Int", bloque: "Bloque", bl: "Bloque", piso: "Piso", local: "Local", casa: "Casa", bodega: "Bodega", oficina: "Oficina", of: "Oficina" };
-    var ORDEN_INT = ["Torre", "Bloque", "Piso", "Apto", "Int", "Local", "Casa", "Bodega", "Oficina"];
-    var RE_INT = /(^|[\s,;(])(torre|apartamento|apto|apt|ap|interior|int|bloque|bl|piso|local|casa|bodega|oficina|of)\.?\s*(?:no\.?|n[°º]|#)?\s*(\d+[a-z]?|[a-z])(?![a-z0-9])/gi;
+    var INTERNOS = { torre: "Torre", apartamento: "Apto", apto: "Apto", apt: "Apto", ap: "Apto", interior: "Int", int: "Int", bloque: "Bloque", bl: "Bloque", piso: "Piso", local: "Local", casa: "Casa", bodega: "Bodega", oficina: "Oficina", of: "Oficina",
+      manzana: "Mz", mza: "Mz", mz: "Mz", lote: "Lote", lt: "Lote", etapa: "Etapa", et: "Etapa", sector: "Sector", sec: "Sector",
+      bq: "Bloque", bg: "Bodega", lc: "Local", cs: "Casa", of: "Oficina", ofc: "Oficina", ofi: "Oficina", agrupacion: "Agrup", agrup: "Agrup" };
+    var ORDEN_INT = ["Agrup", "Sector", "Etapa", "Mz", "Lote", "Torre", "Bloque", "Piso", "Apto", "Int", "Local", "Casa", "Bodega", "Oficina"];
+    var RE_INT = /(^|[\s,;(])(torre|apartamento|apto|apt|ap|interior|int|bloque|bl|bq|piso|local|lc|casa|cs|bodega|bg|oficina|ofc|ofi|of|manzana|mza|mz|lote|lt|etapa|et|sector|sec)\.?\s*(?:no\.?|n[°º]|#)?\s*(\d+[a-z]?|[a-z])(?![a-z0-9])/gi;
 
     var VIAS = { cl: "calle", cll: "calle", cal: "calle", calle: "calle", cra: "carrera", cr: "carrera", kra: "carrera", kr: "carrera", k: "carrera", carr: "carrera", carrera: "carrera",
       tv: "transversal", tr: "transversal", transv: "transversal", tranv: "transversal", trans: "transversal", transversal: "transversal",
@@ -2049,7 +2080,7 @@
     diag = null;
     diagArchivar();
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 35, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 36, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2104,7 +2135,7 @@
     var txt = null, cur = null; try { txt = localStorage.getItem(DIAG_KEY); if (txt) cur = JSON.parse(txt); } catch (e) {}
     var viajes = diagHist(); if (cur) viajes.push(cur);
     if (!viajes.length) { toast("Todavía no hay diagnóstico. Haz una guía con la grabación activada.", 4500); return; }
-    var salida = viajes.length === 1 ? JSON.stringify(viajes[0]) : JSON.stringify({ app: "ruta-legal-diag-varios", v: 35, viajes: viajes });
+    var salida = viajes.length === 1 ? JSON.stringify(viajes[0]) : JSON.stringify({ app: "ruta-legal-diag-varios", v: 36, viajes: viajes });
     compartirTexto("ruta-legal-diagnostico-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + (viajes.length > 1 ? "-" + viajes.length + "-viajes" : "") + ".json", salida, "Diagnóstico de Ruta Legal");
   }
 
@@ -3329,7 +3360,7 @@
       sigIdx = ult; m = rutaMan[ult];
       $("turn-ico").innerHTML = svgGiro("arrive");
       $("turn-dist").textContent = "Llegaste";
-      $("turn-ins").textContent = "Has llegado a tu destino.";
+      setGiro("Has llegado a tu destino.", "");
       if (!llego) {
         llegoT = Date.now(); diagEv("llegada", {});
         if ($("chk-voz").checked) hablar("Llegaste a tu destino.", true);
@@ -3344,14 +3375,17 @@
     if (siguiendo) {
       $("turn-ico").innerHTML = iconoGiro(1);
       $("turn-dist").textContent = textoDistancia(dFin);
-      $("turn-ins").textContent = "Siguiendo tu camino";
+      setGiro("Sigues tu camino", "Faltan " + textoDistancia(dFin) + " al destino");
     } else {
       $("turn-ico").innerHTML = iconoGiro(m.type);
       $("turn-dist").textContent = textoDistancia(d);
       var ins = m.instruction;
       if (sigIdx === ult && /^(4|5|6)$/.test(String(m.type))) ins = "Llegas a tu destino.";
       else if (/^Llegaste a la parada/.test(ins)) ins = ins.replace("Llegaste", "Llegas");
-      $("turn-ins").textContent = ins;
+      var calleG = /\sen direcci[oó]n a\s+(.+?)\.?$/i.exec(m.instruction || "") || /\s(?:por|hacia|sobre|en)\s+(.+?)\.?$/i.exec(m.instruction || "");
+      if (calleG && !/^(Llegas|Llegaste)/.test(ins) && VERBO[m.type]) {
+        setGiro(calleG[1], cap(fraseGiro(m, m.instruction).replace(/\s(?:en|por|hacia|sobre)\s+[A-ZÁÉÍÓÚÑ0-9].*$/, "")));   // la calle primero, como la voz
+      } else setGiro(ins, "");
       var frase = fraseGiro(m, m.instruction), esMeta = sigIdx === ult && /^(4|5|6)$/.test(String(m.type));
       if (d < 150 && avisadoMan !== sigIdx) {
         avisadoMan = sigIdx;
