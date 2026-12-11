@@ -879,7 +879,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte tus últimos 5 recorridos</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 35.1 (destino corregido, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
+    <p class="leyenda"><span id="version">Versión 35.2 (velocidad con mala señal, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -3870,9 +3870,12 @@ if (window.maplibregl) {
     var t = pos.timestamp || Date.now();
     var ms = pos.coords.speed;
     var kmh = 0;
-    if (ms !== null && ms !== undefined && isFinite(ms)) kmh = ms * 3.6;
+    var accV = pos.coords.accuracy || 0;
+    // v35.2: con señal mala (±30 m o más) las lecturas "saltan" y no sirven para medir velocidad: dentro de una casa daba 64 km/h.
+    if (ms !== null && ms !== undefined && isFinite(ms)) kmh = accV > 40 ? 0 : ms * 3.6;
     else if (navUlt && t - navUlt.t >= 500 && t - navUlt.t <= 10000) {
-      kmh = metros(navUlt.ll, ll) / ((t - navUlt.t) / 1000) * 3.6;
+      var dj = metros(navUlt.ll, ll);
+      if (accV <= 30 && dj >= accV * 0.7) kmh = dj / ((t - navUlt.t) / 1000) * 3.6;   // un salto menor que el error del GPS no cuenta como moverte
       if (kmh < 1.5) kmh = 0;
     }
     if (kmh < 3) kmh = 0;   // por debajo de 3 km/h cuenta como detenido
