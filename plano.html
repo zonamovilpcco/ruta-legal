@@ -648,6 +648,14 @@
   .fila-ruta #btn-iniciar { flex: 1.6 1 0; font-weight: 700; }
   .fila-ruta #btn-pasos { flex: 1 1 0; }
   #ruta-pasos > summary { display: none; }
+
+  /* ===== v36.1: tarjeta de giro más legible (a la izquierda, más grande, más contraste) ===== */
+  .guia-calle { align-items: flex-start; text-align: left; gap: 4px; padding-left: 4px; }
+  .guia-calle .gc-main { font-family: var(--font-body); font-weight: 800; font-size: 1.85rem; line-height: 1.08; letter-spacing: -0.01em; color: var(--fg); -webkit-line-clamp: 2; }
+  .guia-calle .gc-sub { font-family: var(--font-body); font-weight: 700; font-size: 1.1rem; line-height: 1.2; color: var(--fg); opacity: .8; }
+  body.pip .guia-calle { align-items: center; text-align: center; padding-left: 0; }
+  body.pip .guia-calle .gc-main { font-size: .9rem; }
+  body.pip .guia-calle .gc-sub { font-size: .72rem; }
 </style>
 </head>
 <body>
@@ -856,7 +864,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte tus últimos 5 recorridos</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 36 (tarjeta de giro, búsqueda)</span></p>
+    <p class="leyenda"><span id="version">Versión 37 (mapa más fluido)</span></p>
   </div>
 
   <div class="ov ov-bottom">
@@ -2080,7 +2088,7 @@
     diag = null;
     diagArchivar();
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 36, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 37, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2135,7 +2143,7 @@
     var txt = null, cur = null; try { txt = localStorage.getItem(DIAG_KEY); if (txt) cur = JSON.parse(txt); } catch (e) {}
     var viajes = diagHist(); if (cur) viajes.push(cur);
     if (!viajes.length) { toast("Todavía no hay diagnóstico. Haz una guía con la grabación activada.", 4500); return; }
-    var salida = viajes.length === 1 ? JSON.stringify(viajes[0]) : JSON.stringify({ app: "ruta-legal-diag-varios", v: 36, viajes: viajes });
+    var salida = viajes.length === 1 ? JSON.stringify(viajes[0]) : JSON.stringify({ app: "ruta-legal-diag-varios", v: 37, viajes: viajes });
     compartirTexto("ruta-legal-diagnostico-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + (viajes.length > 1 ? "-" + viajes.length + "-viajes" : "") + ".json", salida, "Diagnóstico de Ruta Legal");
   }
 
@@ -3572,6 +3580,7 @@
     } catch (e) {}
     if (navSoltado) { $("chk-sigue").checked = true; navSoltado = false; $("btn-recentrar").classList.remove("suelto"); }
     navCentro = null; navEspera = 0; llego = false; fueraRuta = 0; ultRecalc = 0; zoomObj = 18; zoomVotos = 0;
+    if (mapa && mapa.modoLigero) mapa.modoLigero(true);
     recalcT = []; quietoCerca = 0; rumboAct = null; rumboBase = null; rumboSuave = null;
     ultFix = 0; ultFixLL = null; iniGuiaT = Date.now(); reinicios = 0;
     guia = { t0: Date.now(), dist: 0, ult: null }; rutaAlong = null; llegoT = 0; diagIniciar();
@@ -3599,6 +3608,7 @@
 
   function detenerGuia() {
     diagGuardar();
+    if (mapa && mapa.modoLigero) mapa.modoLigero(false);
     pipNativo(false);
     ponerSilencio(false);
     document.body.classList.remove("sobrelim");

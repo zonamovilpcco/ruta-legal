@@ -656,6 +656,14 @@
   .fila-ruta #btn-iniciar { flex: 1.6 1 0; font-weight: 700; }
   .fila-ruta #btn-pasos { flex: 1 1 0; }
   #ruta-pasos > summary { display: none; }
+
+  /* ===== v36.1: tarjeta de giro más legible (a la izquierda, más grande, más contraste) ===== */
+  .guia-calle { align-items: flex-start; text-align: left; gap: 4px; padding-left: 4px; }
+  .guia-calle .gc-main { font-family: var(--font-body); font-weight: 800; font-size: 1.85rem; line-height: 1.08; letter-spacing: -0.01em; color: var(--fg); -webkit-line-clamp: 2; }
+  .guia-calle .gc-sub { font-family: var(--font-body); font-weight: 700; font-size: 1.1rem; line-height: 1.2; color: var(--fg); opacity: .8; }
+  body.pip .guia-calle { align-items: center; text-align: center; padding-left: 0; }
+  body.pip .guia-calle .gc-main { font-size: .9rem; }
+  body.pip .guia-calle .gc-sub { font-size: .72rem; }
 </style>
 </head>
 <body>
@@ -893,7 +901,7 @@
     <button type="button" class="capa-op" id="btn-diag">Enviar diagnóstico<small>Comparte tus últimos 5 recorridos</small></button>
     <input id="chk-contra" type="checkbox" checked hidden>
     <label class="sw" for="chk-avisos"><span>Avisos educativos<small>Casco, zonas prohibidas, 30 km/h y contravía</small></span><input id="chk-avisos" type="checkbox" checked></label>
-    <p class="leyenda"><span id="version">Versión 36 (tarjeta de giro, búsqueda, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
+    <p class="leyenda"><span id="version">Versión 37 (mapa más fluido, 3D)</span> Mapa: © OpenStreetMap, OpenFreeMap, OpenMapTiles.</p>
   </div>
 
   <div class="ov ov-bottom">
@@ -1206,13 +1214,15 @@ if (window.maplibregl) {
       container: contenedor,
       style: { version: 8, sources: {}, layers: [{ id: "fondo", type: "background", paint: { "background-color": esOscuro() ? "#1b211f" : "#e9ece7" } }] },
       center: [-74.0721, 4.711], zoom: 13, attributionControl: false, maxPitch: 70, pitchWithRotate: true,
-      dragRotate: true, touchPitch: true
+      dragRotate: true, touchPitch: true,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75), fadeDuration: 0   // v37: menos píxeles por cuadro y sin fundidos de etiquetas
     });
     var mp = this._m;
     mp.on("style.load", function () {
       self._estiloListo = true;
       if (self._edif === false) self.edificios3d(false);
       self._grupos.forEach(function (g) { g.montar(); });
+      if (self._ligero) self.modoLigero(true);
     });
     mp.on("click", function (e) {
       if (Date.now() - self._supClick < 900) return;
@@ -1305,6 +1315,13 @@ if (window.maplibregl) {
     var mp = this._m; this._edif = on;
     try { (mp.getStyle().layers || []).forEach(function (l) { if (/building-3d|building/.test(l.id) && l.type === "fill-extrusion") mp.setLayoutProperty(l.id, "visibility", on ? "visible" : "none"); }); } catch (e) {}
   };
+  // v37: mientras ruedas se ocultan los nombres de negocios y de lugares menores: cada giro del mapa obliga a recolocar todas las etiquetas.
+  P.modoLigero = function (on) {
+    var mp = this._m; this._ligero = on;
+    try { (mp.getStyle().layers || []).forEach(function (l) {
+      if (l.type === "symbol" && /^poi_r|housenumber|label_other|water_name|waterway|airport|aerodrome|ferry|park/.test(l.id)) mp.setLayoutProperty(l.id, "visibility", on ? "none" : "visible");
+    }); } catch (e) {}
+  };
   P.getZoom = function () { return this._m.getZoom() + 1; };
   P.getCenter = function () { var c = this._m.getCenter(); return { lat: c.lat, lng: c.lng }; };
   P.zoomIn = function () { this._m.zoomIn(); };
@@ -1357,7 +1374,7 @@ if (window.maplibregl) {
     this._m.easeTo({
       center: [ll[1], ll[0]], zoom: z - 1, bearing: rumbo, pitch: inclinacion,
       offset: [0, this._offsetY()],
-      duration: 900, easing: function (t) { return t; }, essential: true
+      duration: 1100, easing: function (t) { return t; }, essential: true
     });
   };
   P.reiniciarVista = function () { this._m.easeTo({ bearing: 0, pitch: 0, offset: [0, 0], duration: 600 }); };
@@ -2524,7 +2541,7 @@ if (window.maplibregl) {
     diag = null;
     diagArchivar();
     if (!diagActivo()) return;
-    diag = { app: "ruta-legal-diag", v: 36, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
+    diag = { app: "ruta-legal-diag", v: 37, inicio: new Date().toISOString(), ua: navigator.userAgent, rutas: [], fixes: [], est: [], eventos: [] };
     diagRuta();
   }
   function diagRuta() {
@@ -2579,7 +2596,7 @@ if (window.maplibregl) {
     var txt = null, cur = null; try { txt = localStorage.getItem(DIAG_KEY); if (txt) cur = JSON.parse(txt); } catch (e) {}
     var viajes = diagHist(); if (cur) viajes.push(cur);
     if (!viajes.length) { toast("Todavía no hay diagnóstico. Haz una guía con la grabación activada.", 4500); return; }
-    var salida = viajes.length === 1 ? JSON.stringify(viajes[0]) : JSON.stringify({ app: "ruta-legal-diag-varios", v: 36, viajes: viajes });
+    var salida = viajes.length === 1 ? JSON.stringify(viajes[0]) : JSON.stringify({ app: "ruta-legal-diag-varios", v: 37, viajes: viajes });
     compartirTexto("ruta-legal-diagnostico-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-") + (viajes.length > 1 ? "-" + viajes.length + "-viajes" : "") + ".json", salida, "Diagnóstico de Ruta Legal");
   }
 
@@ -4016,6 +4033,7 @@ if (window.maplibregl) {
     } catch (e) {}
     if (navSoltado) { $("chk-sigue").checked = true; navSoltado = false; $("btn-recentrar").classList.remove("suelto"); }
     navCentro = null; navEspera = 0; llego = false; fueraRuta = 0; ultRecalc = 0; zoomObj = 18; zoomVotos = 0;
+    if (mapa && mapa.modoLigero) mapa.modoLigero(true);
     recalcT = []; quietoCerca = 0; rumboAct = null; rumboBase = null; rumboSuave = null;
     ultFix = 0; ultFixLL = null; iniGuiaT = Date.now(); reinicios = 0;
     guia = { t0: Date.now(), dist: 0, ult: null }; rutaAlong = null; llegoT = 0; diagIniciar();
@@ -4044,6 +4062,7 @@ if (window.maplibregl) {
 
   function detenerGuia() {
     diagGuardar();
+    if (mapa && mapa.modoLigero) mapa.modoLigero(false);
     pipNativo(false);
     ponerSilencio(false);
     document.body.classList.remove("sobrelim");
